@@ -1,0 +1,28 @@
+{
+  "SERVER_DB_PORT": 3306,
+  "SERVER_DJANGO_PYTHON_BIN": "python",
+  "DJANGO_ALLOWED_HOSTS": [
+    "localhost",
+    "127.0.0.1"
+  ],
+  "RAW_IMAGES_DIR": "./data/raw_tifs",
+  "PROCESSED_TIFS_DIR": "./data/processed_tifs",
+  "PROCESSED_JPGS_DIR": "./data/processed_jpgs",
+  "CV_RESULTS_DIR": "./data/cv_results",
+  "IMAGE_STATISTICS_DIR": "./data/image_statistics",
+  "TMP_IMAGES_DIR": "./data/tmp/raw",
+  "MONITOR_PYTHON_BIN": "python",
+  "PROCESSOR_PIPELINE_RESULTS_DIR": "./data/processed_data",
+  "METADATA_REPORTS_DIR": "./data/processed_data/metadata_reports",
+  "LIFESPAN_RECORDS_DIR": "./data/processed_data/lifespan_records",
+  "PROCESSOR_CHAT_WEBHOOK": "",
+  "MONITOR_CHAT_WEBHOOK": "",
+  "API_PORTS": {
+    "_comment": "API_PORTS must match the settings in the docker container and the frontend html files",
+    "main": 8006,
+    "pipeline": 8012,
+    "frontend": 8010,
+    "acquisition": 8013
+  },
+  "DASHBOARD_URL": "http://localhost:8501/ylm-dashboard"
+}

@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yeast Lifespan Machine</title>
+  <style>
+    /* Font fallbacks - FF Mark will load if available in the system */
+    @font-face {
+      font-family: 'FF Mark';
+      src: local('FF Mark'), local('FFMark'), local('FF Mark Pro');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --primary: #30BC5B;
+      --primary-dark: #28A049;
+      --secondary: #FFAA00;
+      --secondary-dark: #ff8c00;
+      --success: #30BC5B;
+      --warning: #FFAA00;
+      --danger: #ef4444;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+      --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'FF Mark', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #30BC5B 0%, #28A049 50%, #1e7a35 100%);
+      min-height: 100vh;
+      color: var(--text);
+      padding: 2rem;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 800px;
+      height: 800px;
+      background-image: url('calico_logo_yeastlifespanmachine.png');
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center;
+      opacity: 0.2;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 3rem;
+      color: white;
+    }
+
+    h1 {
+      font-family: 'FF Mark', 'Arial Black', 'Impact', 'Helvetica Neue', Arial, sans-serif;
+      font-size: 3rem;
+      font-weight: 900;
+      margin-bottom: 0.5rem;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+      letter-spacing: -0.5px;
+    }
+
+    .subtitle {
+      font-family: 'FF Mark', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 1.25rem;
+      opacity: 0.9;
+      font-weight: 300;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 12px;
+      padding: 2rem;
+      box-shadow: var(--shadow-lg);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--primary), var(--secondary-dark));
+      transform: scaleX(0);
+      transition: transform 0.3s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+    }
+
+    .card:hover::before {
+      transform: scaleX(1);
+    }
+
+    .card-icon {
+      width: 48px;
+      height: 48px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 1rem;
+      color: white;
+    }
+
+    .card h2 {
+      font-family: 'FF Mark', 'Arial Black', 'Impact', 'Helvetica Neue', Arial, sans-serif;
+      font-size: 1.5rem;
+      font-weight: 800;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+      letter-spacing: -0.3px;
+    }
+
+    .card p {
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 1rem;
+    }
+
+    .card-link {
+      display: inline-flex;
+      align-items: center;
+      color: var(--secondary-dark);
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+
+    .card-link::after {
+      content: '→';
+      margin-left: 0.5rem;
+      transition: transform 0.2s ease;
+    }
+
+    .card:hover .card-link::after {
+      transform: translateX(4px);
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 1rem;
+    }
+
+    .badge-api {
+      background: #d1f4dd;
+      color: #28A049;
+    }
+
+    .badge-ui {
+      background: #d1f4dd;
+      color: #28A049;
+    }
+
+    .badge-external {
+      background: #fff3cd;
+      color: #ff8c00;
+    }
+
+    footer {
+      text-align: center;
+      color: white;
+      margin-top: 3rem;
+      opacity: 0.8;
+      font-size: 0.9rem;
+    }
+
+    footer a {
+      color: white;
+      text-decoration: underline;
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: 1rem;
+      }
+
+      h1 {
+        font-size: 2rem;
+      }
+
+      .subtitle {
+        font-size: 1rem;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* API section */
+    .api-section {
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 12px;
+      padding: 2rem;
+      margin-bottom: 2rem;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .api-section h3 {
+      font-family: 'FF Mark', 'Arial Black', 'Impact', 'Helvetica Neue', Arial, sans-serif;
+      font-size: 1.25rem;
+      font-weight: 800;
+      margin-bottom: 1rem;
+      color: var(--text);
+      letter-spacing: -0.2px;
+    }
+
+    .api-list {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .api-item {
+      display: flex;
+      align-items: center;
+      padding: 0.75rem;
+      background: var(--bg);
+      border-radius: 8px;
+      border-left: 3px solid var(--primary);
+    }
+
+    .api-item code {
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 0.9rem;
+      color: var(--text);
+      flex: 1;
+    }
+
+    .api-item .port {
+      background: var(--secondary-dark);
+      color: white;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-left: 1rem;
+    }
+
+    .api-status {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      margin-right: 0.75rem;
+      transition: background 0.3s ease;
+    }
+
+    .api-status.online {
+      background: var(--success);
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+    }
+
+    .api-status.offline {
+      background: var(--danger);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🔬 Yeast Lifespan Machine</h1>
+      <p class="subtitle">High-throughput microfluidics platform for yeast aging research at Calico Life Sciences</p>
+    </header>
+
+    <div class="grid">
+      <!-- Experiment Configuration -->
+      <div class="card" onclick="window.location.href='experiment.html'">
+        <div class="card-icon">⚙️</div>
+        <h2>Experiment Configuration</h2>
+        <p>Create and manage experiment configurations, set up imaging schedules, microfluidics interventions, and metadata entry.</p>
+        <a href="experiment.html" class="card-link">Open Experiment Manager</a>
+      </div>
+
+      <!-- Monitoring Dashboard (Streamlit service on :8501) -->
+      <div class="card" id="dashboard-card">
+        <div class="card-icon">🖥️</div>
+        <h2>Monitoring Dashboard</h2>
+        <p>Real-time monitoring of instrument status, experimental progress, and system health across all YLM scopes.</p>
+        <a id="dashboard-link" href="#" target="_blank" class="card-link">Open Dashboard ↗</a>
+      </div>
+
+      <!-- Acquisition webapp (mocked demo on :8013) -->
+      <div class="card" id="acquisition-card">
+        <div class="card-icon">🔬</div>
+        <h2>Acquisition (Demo)</h2>
+        <p>Drive a microscope acquisition from the browser: live view, snap, z-stack, autofocus, stage, microfluidics, device exploration, and timelapse control. Runs on fully-mocked hardware.</p>
+        <a id="acquisition-link" href="#" target="_blank" class="card-link">Open Acquisition ↗</a>
+      </div>
+
+      <!-- Experiments (list + trigger/monitor processing) -->
+      <div class="card" onclick="window.location.href='experiments.html'">
+        <div class="card-icon">🧫</div>
+        <h2>Experiments</h2>
+        <p>Browse all experiments with instrument, owner, and acquisition status. Trigger processing for unprocessed experiments and monitor running jobs.</p>
+        <a href="experiments.html" class="card-link">Open Experiments Table</a>
+      </div>
+
+      <!-- Summary -->
+      <div class="card" onclick="window.location.href='summary.html'">
+        <div class="card-icon">📊</div>
+        <h2>Experiment Summary</h2>
+        <p>View experiment acquisition grids, channel status, and preview raw images with prediction overlays.</p>
+        <a href="summary.html" class="card-link">Open Summary Dashboard</a>
+      </div>
+
+      <!-- Viewer -->
+      <div class="card" onclick="window.location.href='viewer.html'">
+        <div class="card-icon">👁️</div>
+        <h2>Catcher Viewer</h2>
+        <p>Browse catcher images with frame-by-frame navigation, lifespan predictions, and segmentation overlays.</p>
+        <a href="viewer.html" class="card-link">Open Catcher Viewer</a>
+      </div>
+
+      <!-- Survival Analysis -->
+      <div class="card" onclick="window.location.href='survival.html'">
+        <div class="card-icon">📈</div>
+        <h2>Survival Analysis</h2>
+        <p>Interactive survival curves, lifespan statistics, and comparison tools for analyzing aging phenotypes.</p>
+        <a href="survival.html" class="card-link">Open Analysis Tools</a>
+      </div>
+
+      <!-- Survival Statistics -->
+      <div class="card" onclick="window.location.href='survival_statistics.html'">
+        <div class="card-icon">📐</div>
+        <h2>Survival Statistics</h2>
+        <p>Lifespan statistics, and comparison tools for analyzing lifespan in a Cox proportional hazards model.</p>
+        <a href="survival_statistics.html" class="card-link">Open Statistics Tools</a>
+      </div>
+
+    </div>
+
+    <div class="api-section">
+      <h3>🔌 API Endpoints</h3>
+      <div class="api-list">
+        <div class="api-item">
+          <div class="api-status" id="status-main"></div>
+          <code>Main API</code>
+          <span class="port">:8006</span>
+        </div>
+        <div class="api-item">
+          <div class="api-status" id="status-pipeline"></div>
+          <code>Pipeline API</code>
+          <span class="port">:8012</span>
+        </div>
+        <div class="api-item">
+          <div class="api-status" id="status-survival"></div>
+          <code>Survival API</code>
+          <span class="port">:8011</span>
+        </div>
+        <div class="api-item">
+          <div class="api-status" id="status-acquisition"></div>
+          <code>DEMO YLM Acquisition Instrument API</code>
+          <span class="port">:8013</span>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <p>Yeast Lifespan Machine @ Calico Life Sciences | <a href="https://github.com/calico/yeast_lifespan_machine_publication" target="_blank">Documentation</a></p>
+    </footer>
+  </div>
+
+  <script>
+    // On localhost, each API is reachable on its own port (8006/8012/8011).
+    // On cloud, the GCE Ingress routes /api/* and /api/survival/* — port 8012
+    // (pipeline) is local-only and has no cloud Deployment.
+    const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const APIs = {
+      main: {
+        url: isLocalhost ? `http://${location.hostname}:8006/health` : '/api/health',
+        id: 'status-main'
+      },
+      pipeline: {
+        url: isLocalhost ? `http://${location.hostname}:8012/health` : null,
+        id: 'status-pipeline'
+      },
+      survival: {
+        url: isLocalhost ? `http://${location.hostname}:8011/health` : '/api/survival/health',
+        id: 'status-survival'
+      },
+      acquisition: {
+        url: isLocalhost ? `http://${location.hostname}:8013/api/acquisition/health` : '/api/acquisition/health',
+        id: 'status-acquisition'
+      }
+    };
+
+    // The Streamlit monitoring dashboard runs as its own service on :8501
+    // (locally) or behind the ingress on cloud. Wire the card + link to it.
+    const dashboardUrl = isLocalhost
+      ? `${location.protocol}//${location.hostname}:8501/`
+      : 'https://tetrad.calicolabs.com/ylm-dashboard/';
+    const _dashLink = document.getElementById('dashboard-link');
+    if (_dashLink) _dashLink.href = dashboardUrl;
+    const _dashCard = document.getElementById('dashboard-card');
+    if (_dashCard) _dashCard.onclick = () => window.open(dashboardUrl, '_blank');
+
+    // The acquisition webapp serves its own UI at /api/static/acquisition.html.
+    // Locally it runs on :8013; on cloud it is behind the ingress at /api/*.
+    const acquisitionUrl = isLocalhost
+      ? `${location.protocol}//${location.hostname}:8013/api/static/acquisition.html`
+      : '/api/static/acquisition.html';
+    const _acqLink = document.getElementById('acquisition-link');
+    if (_acqLink) _acqLink.href = acquisitionUrl;
+    const _acqCard = document.getElementById('acquisition-card');
+    if (_acqCard) _acqCard.onclick = () => window.open(acquisitionUrl, '_blank');
+
+    async function checkAPIHealth(name, config) {
+      const statusEl = document.getElementById(config.id);
+      if (!config.url) {
+        statusEl.classList.add('offline');
+        statusEl.title = `${name} API not deployed in this environment`;
+        return;
+      }
+      try {
+        const response = await fetch(config.url, {
+          method: 'GET',
+          signal: AbortSignal.timeout(2000) // 2 second timeout
+        });
+        if (response.ok) {
+          statusEl.classList.add('online');
+          statusEl.title = `${name} API is running`;
+        } else {
+          statusEl.classList.add('offline');
+          statusEl.title = `${name} API returned error`;
+        }
+      } catch (error) {
+        statusEl.classList.add('offline');
+        statusEl.title = `${name} API is offline`;
+      }
+    }
+
+    // Sub-pages need an explicit API base only in local dev (where the
+    // static server and the API live on different ports). On cloud, sub-
+    // pages auto-detect same-origin, so leave the param off.
+    const mainApiBase = isLocalhost ? `${location.protocol}//${location.hostname}:8006` : '';
+
+    // Append ?api= to all internal navigation links so sub-pages know the API URL.
+    // On cloud, mainApiBase is empty — sub-pages auto-detect same-origin themselves,
+    // and a stale localStorage value from prior local dev should not override that.
+    function patchLinks() {
+      if (!mainApiBase) return;
+      document.querySelectorAll('a[href$=".html"], a[href*=".html?"]').forEach(a => {
+        const href = a.getAttribute('href');
+        if (!href || href.startsWith('http')) return;
+        const sep = href.includes('?') ? '&' : '?';
+        a.setAttribute('href', `${href}${sep}api=${encodeURIComponent(mainApiBase)}`);
+      });
+      // Also patch onclick navigations on cards
+      document.querySelectorAll('.card[onclick]').forEach(card => {
+        const match = card.getAttribute('onclick').match(/window\.location\.href='([^']+)'/);
+        if (match && !match[1].startsWith('http')) {
+          const href = match[1];
+          const sep = href.includes('?') ? '&' : '?';
+          card.setAttribute('onclick', `window.location.href='${href}${sep}api=${encodeURIComponent(mainApiBase)}'`);
+        }
+      });
+    }
+
+    // Check all APIs on load
+    window.addEventListener('DOMContentLoaded', () => {
+      patchLinks();
+      for (const [name, config] of Object.entries(APIs)) {
+        checkAPIHealth(name, config);
+      }
+    });
+  </script>
+</body>
+</html>

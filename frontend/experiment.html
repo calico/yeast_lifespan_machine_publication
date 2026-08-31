@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YLM Experiment Configuration</title>
+<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+<style>
+  :root {
+    --green: #4eae49;
+    --green-dark: #3d8a39;
+    --bg: #f8f9fa;
+    --border: #dee2e6;
+    --text: #212529;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --danger: #dc3545;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); font-size: 14px; color: var(--text); background: var(--bg); }
+
+  .header {
+    background: var(--green); color: white;
+    padding: 12px 20px; font-size: 22px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .header-title { flex: 1; text-align: center; }
+  .header-nav { display: flex; gap: 12px; font-size: 14px; font-weight: 400; }
+  .header-nav a { color: rgba(255,255,255,0.8); text-decoration: none; }
+  .header-nav a:hover { color: white; }
+
+  .main {
+    display: flex; padding: 16px; max-width: 1800px; margin: 0 auto; gap: 0;
+  }
+  .left-panel, .right-panel { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  .left-panel { flex: 0 0 45%; min-width: 340px; padding-right: 8px; }
+  .right-panel { flex: 1; min-width: 300px; padding-left: 8px; }
+
+  .panel-resizer {
+    width: 8px; cursor: col-resize; background: var(--border);
+    border-radius: 4px; flex-shrink: 0; transition: background 0.15s;
+    position: relative;
+  }
+  .panel-resizer:hover, .panel-resizer.active { background: var(--green); }
+  .panel-resizer::after {
+    content: '\2807'; position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%); color: #999; font-size: 14px;
+  }
+  .panel-resizer:hover::after, .panel-resizer.active::after { color: white; }
+
+  .section { background: white; border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+  .section-title { font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+
+  .form-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .form-row label { font-size: 13px; font-weight: 500; min-width: 140px; }
+  .form-row input, .form-row select {
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px;
+    font-size: 13px; font-family: var(--font);
+  }
+  .form-row input[type="number"] { width: 100px; }
+  .form-row input[type="text"] { width: 220px; }
+  .form-row select { width: 220px; }
+  .form-row .hint { font-size: 11px; color: #888; margin-left: 4px; }
+
+  .chk-group { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chk-group label {
+    padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px;
+    cursor: pointer; font-size: 12px; user-select: none; transition: background 0.15s;
+  }
+  .chk-group label.active { background: var(--green); color: white; border-color: var(--green); }
+  .chk-group label:hover:not(.active) { background: #e9ecef; }
+  .chk-group > label > input[type="checkbox"] { display: none; }
+  .fluo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .fluo-toggle {
+    padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px;
+    cursor: pointer; font-size: 12px; user-select: none; transition: background 0.15s;
+    width: 20ch; text-align: center;
+  }
+  .fluo-toggle:hover:not(.active) { background: #e9ecef; }
+  .fluo-toggle.active { background: var(--green); color: white; border-color: var(--green); }
+  .fluo-toggle input { display: none; }
+  .fluo-mf-input { display: none; font-size: 12px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 3px; width: 160px; }
+  .fluo-mf-input.visible { display: inline-block; }
+  .fluo-mf-input.invalid { border-color: #dc3545; background: #fff5f5; }
+
+  .btn {
+    padding: 8px 20px; border: none; border-radius: 4px; cursor: pointer;
+    font-size: 13px; font-weight: 500; transition: background 0.15s;
+  }
+  .btn-primary { background: var(--green); color: white; }
+  .btn-primary:hover { background: var(--green-dark); }
+  .btn-primary:disabled { background: #aaa; cursor: not-allowed; }
+  .btn-outline {
+    background: white; color: var(--text); border: 1px solid var(--border);
+  }
+  .btn-outline:hover { background: #e9ecef; }
+  .btn-danger { background: var(--danger); color: white; }
+  .btn-danger:hover { background: #c82333; }
+
+  .btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .btn-group button {
+    border: none; background: white; padding: 6px 14px; cursor: pointer;
+    font-size: 13px; border-right: 1px solid var(--border); transition: background 0.15s;
+  }
+  .btn-group button:last-child { border-right: none; }
+  .btn-group button.active { background: var(--green); color: white; }
+  .btn-group button:hover:not(.active) { background: #e9ecef; }
+
+  .controls-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  .search-box {
+    width: 100%; padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: 4px; font-size: 13px; font-family: var(--font);
+  }
+
+  .table-container { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { position: sticky; top: 0; z-index: 1; }
+  th {
+    background: #f1f3f5; padding: 6px 8px; text-align: left;
+    border-bottom: 2px solid var(--border); font-weight: 600; white-space: nowrap;
+  }
+  td { padding: 5px 8px; border-bottom: 1px solid #eee; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover { background: #f0f7ff; }
+
+  .result-box {
+    padding: 12px; border-radius: 4px; font-size: 13px; white-space: pre-wrap;
+    font-family: var(--mono); line-height: 1.5;
+  }
+  .result-success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; }
+  .result-error { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; }
+  .result-info { background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; }
+  .result-warning { background: #fff3cd; border: 1px solid #ffeeba; color: #856404; }
+
+  .tab-bar { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 12px; }
+  .tab-bar button {
+    padding: 8px 20px; border: none; background: none; cursor: pointer;
+    font-size: 13px; font-weight: 500; color: #666; border-bottom: 2px solid transparent;
+    margin-bottom: -2px; transition: all 0.15s;
+  }
+  .tab-bar button.active { color: var(--green); border-bottom-color: var(--green); }
+  .tab-bar button:hover:not(.active) { color: var(--text); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .toggle-row { display: flex; align-items: center; gap: 8px; }
+  .toggle-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--green); }
+
+  .status-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 600;
+  }
+  .badge-yes { background: #d4edda; color: #155724; }
+  .badge-no { background: #f8d7da; color: #721c24; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">YLM Experiment Configuration</div>
+  <nav class="header-nav">
+    <a href="index.html">Home</a>
+    <a href="viewer.html">Viewer</a>
+    <a href="summary.html">Summary</a>
+    <a href="survival.html">Survival</a>
+  </nav>
+</div>
+
+<div class="main">
+
+  <!-- LEFT PANEL: Form -->
+  <div class="left-panel">
+
+    <div class="section">
+      <div class="tab-bar">
+        <button class="active" onclick="showTab('create')">Create Experiment</button>
+        <button onclick="showTab('browse')">Browse Experiments</button>
+      </div>
+
+      <!-- CREATE TAB -->
+      <div id="tab-create" class="tab-content active">
+
+        <div class="section-title">Basic</div>
+        <div class="form-row">
+          <label>Experiment Name</label>
+          <input id="exp-name" type="text" placeholder="YYYYMMDD_ExperimentName">
+        </div>
+        <div class="form-row">
+          <label>Owner Email</label>
+          <input id="owner-email" type="text" placeholder="user@example.com (optional)">
+        </div>
+        <div class="form-row">
+          <label>Scope</label>
+          <select id="scope-select"><option value="">Loading...</option></select>
+        </div>
+        <div class="form-row">
+          <label>Chip Name</label>
+          <input id="chip-name" type="text" placeholder="e.g. DV501">
+        </div>
+        <div class="form-row">
+          <label>Chip Design</label>
+          <input id="chip-design-create" type="text" placeholder="e.g. MD008" style="width:120px">
+        </div>
+        <div class="form-row">
+          <label>Chip Date Made</label>
+          <input id="chip-date" type="date">
+        </div>
+        <div class="form-row">
+          <label>Microfluidic Channels</label>
+          <input id="num-channels" type="number" value="24" min="1" max="24">
+        </div>
+
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+        <div class="section-title">Timing</div>
+        <div class="form-row">
+          <label>Timepoints</label>
+          <input id="num-timepoints" type="number" value="396" min="1">
+        </div>
+        <div class="form-row">
+          <label>Interval (minutes)</label>
+          <input id="interval-min" type="number" value="15" min="1">
+        </div>
+        <div class="form-row">
+          <label>Z-Slices</label>
+          <input id="num-z" type="number" value="5" min="1">
+        </div>
+        <div class="form-row">
+          <label>Z-Range (um)</label>
+          <input id="z-range" type="number" value="8.0" min="0" step="0.5">
+        </div>
+
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+        <div class="section-title">Fluorescence</div>
+        <div class="form-row">
+          <div class="toggle-row">
+            <input type="checkbox" id="include-fluo">
+            <label for="include-fluo" style="min-width:auto">Include fluorescence imaging</label>
+          </div>
+        </div>
+        <div id="fluo-options" style="display:none">
+          <div id="fluo-channels">
+          </div>
+          <div class="form-row">
+            <label>Interval (every N tp)</label>
+            <input id="fluo-interval" type="number" value="8" min="1">
+          </div>
+          <div class="form-row">
+            <div class="toggle-row">
+              <input type="checkbox" id="stagger-fluo" checked>
+              <label for="stagger-fluo" style="min-width:auto">Stagger by microfluidic channel</label>
+            </div>
+          </div>
+        </div>
+
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+        <div class="section-title">Advanced</div>
+        <div class="form-row">
+          <label>Skip Positions</label>
+          <input id="skip-positions" type="text" placeholder="e.g. 0,3,5 (0-indexed)">
+          <span class="hint">comma-separated</span>
+        </div>
+        <div class="form-row">
+          <label>Skip Channels</label>
+          <input id="skip-channels" type="text" placeholder="e.g. 1,12 (1-indexed)">
+          <span class="hint">comma-separated</span>
+        </div>
+
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+        <div class="controls-row" style="margin-top: 4px;">
+          <button class="btn btn-outline" onclick="dryRun()">Dry Run (Preview)</button>
+          <button class="btn btn-primary" id="btn-create" onclick="createOrUpdateExperiment()">Create Experiment</button>
+        </div>
+
+        <div id="create-result" style="margin-top: 12px;"></div>
+      </div>
+
+      <!-- BROWSE TAB -->
+      <div id="tab-browse" class="tab-content">
+        <div class="form-row">
+          <input id="browse-search" type="text" class="search-box" placeholder="Search experiments by name..."
+                 oninput="searchExperiments()">
+        </div>
+        <div class="table-container" style="max-height:400px">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Scope</th>
+                <th>Chip</th>
+                <th>MF Ch</th>
+                <th>TP</th>
+                <th>Acquired</th>
+              </tr>
+            </thead>
+            <tbody id="browse-body"></tbody>
+          </table>
+        </div>
+        <div id="browse-status" style="margin-top: 8px; font-size: 12px; color: #888;"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- RESIZER -->
+  <div class="panel-resizer" id="resizer"></div>
+
+  <!-- RIGHT PANEL: Preview -->
+  <div class="right-panel">
+
+    <div class="section">
+      <div class="section-title">Schedule Preview</div>
+      <div id="schedule-heatmap" style="width:100%; min-height: 300px;"></div>
+      <div id="schedule-stats" style="margin-top: 8px; font-size: 13px; color: #555;"></div>
+    </div>
+
+    <div class="section" id="detail-section" style="display:none">
+      <div class="section-title">Experiment Details</div>
+      <div id="detail-content"></div>
+      <div class="controls-row" style="margin-top: 12px;">
+        <button class="btn btn-outline" onclick="editExperiment()">Edit</button>
+        <button class="btn btn-outline" onclick="cloneExperiment()">Clone to Form</button>
+        <button class="btn btn-danger" onclick="deleteExperiment()">Delete</button>
+      </div>
+    </div>
+
+    <div class="section" id="metadata-section" style="display:none">
+      <div class="section-title">Metadata</div>
+
+      <!-- Read-only metadata table -->
+      <div class="table-container" style="max-height:250px; margin-bottom:12px">
+        <table>
+          <thead><tr><th>Ch</th><th>Strain</th><th>Media</th><th>Culture Media</th><th>OD</th></tr></thead>
+          <tbody id="metadata-body"></tbody>
+        </table>
+      </div>
+      <div id="metadata-status" style="font-size: 12px; color: #888; margin-bottom:10px;"></div>
+
+      <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+      <!-- Metadata entry form -->
+      <div class="section-title" style="font-size:13px">Enter Metadata</div>
+      <div style="margin-bottom:8px">
+        <button class="btn btn-outline" onclick="addMetadataRows()" style="padding:4px 12px; font-size:12px">Add rows for all channels</button>
+        <button class="btn btn-outline" onclick="downloadMetadataTemplate()" style="padding:4px 12px; font-size:12px; margin-left:4px">Download template TSV</button>
+        <button class="btn btn-outline" onclick="clearMetadataForm()" style="padding:4px 12px; font-size:12px; margin-left:4px">Clear</button>
+        <span id="metadata-switching-hint" class="hint" style="margin-left:8px"></span>
+      </div>
+
+      <!-- Recipe datalist for autocomplete -->
+      <datalist id="recipe-list"></datalist>
+
+      <div class="table-container" style="max-height:300px; margin-bottom:8px">
+        <table style="font-size:12px">
+          <thead id="metadata-entry-head"><tr></tr></thead>
+          <tbody id="metadata-entry-body"></tbody>
+        </table>
+      </div>
+
+      <div class="form-row">
+        <div class="toggle-row">
+          <input type="checkbox" id="overwrite-genotypes">
+          <label for="overwrite-genotypes" style="min-width:auto; font-size:12px">Overwrite existing genotypes</label>
+        </div>
+      </div>
+
+      <div class="controls-row" style="margin-top:4px">
+        <button class="btn btn-primary" onclick="submitMetadata()">Submit Metadata</button>
+      </div>
+      <div id="metadata-entry-result" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="section" id="interventions-section" style="display:none">
+      <div class="section-title">Microfluidic Interventions</div>
+
+      <div class="table-container" style="max-height: 250px; margin-bottom: 12px;">
+        <table>
+          <thead><tr><th>Time (min)</th><th>Type</th><th>Details</th><th style="width:50px"></th></tr></thead>
+          <tbody id="interventions-body"></tbody>
+        </table>
+      </div>
+      <div id="interventions-status" style="font-size: 12px; color: #888; margin-bottom: 10px;"></div>
+
+      <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+      <div class="section-title" style="font-size:13px">Schedule Valve Change</div>
+      <div class="form-row">
+        <label>Time (minutes)</label>
+        <input id="valve-time" type="number" min="0" value="0">
+      </div>
+      <div class="form-row">
+        <label>Valve State</label>
+        <select id="valve-state"><option value="">Loading...</option></select>
+      </div>
+      <div class="controls-row" style="margin-bottom: 12px;">
+        <button class="btn btn-primary" onclick="addValveChange()">Add Valve Change</button>
+      </div>
+
+      <hr style="margin: 12px 0; border: none; border-top: 1px solid var(--border);">
+
+      <div class="section-title" style="font-size:13px">Schedule Pressure Change</div>
+      <div class="form-row">
+        <label>Time (minutes)</label>
+        <input id="pressure-time" type="number" min="0" value="0">
+      </div>
+      <div class="form-row">
+        <label>Regulator Index</label>
+        <input id="pressure-reg-idx" type="number" min="0" value="0">
+        <span class="hint" id="pressure-reg-hint"></span>
+      </div>
+      <div class="form-row">
+        <label>Pressure (PSI)</label>
+        <input id="pressure-psi" type="number" min="0" step="0.1" value="0">
+        <span class="hint" id="pressure-psi-hint"></span>
+      </div>
+      <div class="controls-row">
+        <button class="btn btn-primary" onclick="addPressureChange()">Add Pressure Change</button>
+      </div>
+      <div id="intervention-result" style="margin-top: 8px;"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ── State ──────────────────────────────────────────────────────── */
+
+let API_BASE = '';
+const LS_KEY = 'ylm_api';
+let scopeData = [];       // [{name, magnification, positions_per_channel}]
+let scopeChannels = {};   // {scopeName: [{name, wavelength}]}
+let browseData = [];      // cached experiment list
+let selectedDetail = null;
+let authHeader = null;    // Basic auth header, set on first write
+
+/* ── Heatmap downsampling helpers ──────────────────────────────────
+ * Defined before the IIFE below because init() calls updatePreview()
+ * synchronously, which now depends on these. The naive "skip every Nth
+ * timepoint" approach drops sparse imaging events that land on a
+ * skipped tp; here we sum every value inside each bucket so events
+ * stay visible at lower temporal resolution.
+ */
+const MAX_HEATMAP_BUCKETS = 2000;
+
+function makeTimepointBuckets(numT) {
+  if (numT <= MAX_HEATMAP_BUCKETS) {
+    return {
+      xLabels: Array.from({ length: numT }, (_, i) => i),
+      bucketSize: 1,
+    };
+  }
+  const bucketSize = Math.ceil(numT / MAX_HEATMAP_BUCKETS);
+  const nBuckets = Math.ceil(numT / bucketSize);
+  const xLabels = new Array(nBuckets);
+  for (let b = 0; b < nBuckets; b++) {
+    const start = b * bucketSize;
+    const end = Math.min(start + bucketSize, numT);
+    xLabels[b] = Math.floor((start + end - 1) / 2);
+  }
+  return { xLabels, bucketSize };
+}
+
+function aggregateTimepointsSum(values, numT, bucketSize) {
+  if (bucketSize <= 1) {
+    // Fast path: no aggregation needed. Coerce TypedArray → plain Array
+    // so Plotly hover formatting is consistent.
+    const out = new Array(numT);
+    for (let t = 0; t < numT; t++) out[t] = values[t] || 0;
+    return out;
+  }
+  const nBuckets = Math.ceil(numT / bucketSize);
+  const out = new Array(nBuckets).fill(0);
+  for (let b = 0; b < nBuckets; b++) {
+    const start = b * bucketSize;
+    const end = Math.min(start + bucketSize, numT);
+    let s = 0;
+    for (let t = start; t < end; t++) s += values[t] || 0;
+    out[b] = s;
+  }
+  return out;
+}
+
+/* ── Init ───────────────────────────────────────────────────────── */
+
+(function init() {
+  const params = new URLSearchParams(location.search);
+  // Local dev: API on :8006. Cloud: same-origin (Ingress routes /api/*).
+  const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const fallback = isLocalhost ? `${location.protocol}//${location.hostname}:8006` : '';
+  const apiRoot = params.get('api') || localStorage.getItem(LS_KEY) || fallback;
+  localStorage.setItem(LS_KEY, apiRoot);
+  API_BASE = apiRoot + '/api/experiment_setup';
+
+  document.getElementById('include-fluo').addEventListener('change', e => {
+    document.getElementById('fluo-options').style.display = e.target.checked ? '' : 'none';
+    updatePreview();
+  });
+
+  // Live preview on any form change
+  document.querySelectorAll('#tab-create input, #tab-create select').forEach(el => {
+    el.addEventListener('input', debounce(updatePreview, 300));
+    el.addEventListener('change', debounce(updatePreview, 300));
+  });
+
+  checkHealth();
+  loadScopes();
+  updatePreview();
+})();
+
+/* ── Tabs ───────────────────────────────────────────────────────── */
+
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-bar button').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  // highlight the button
+  const buttons = document.querySelectorAll('.tab-bar button');
+  buttons.forEach(b => { if (b.textContent.toLowerCase().includes(name)) b.classList.add('active'); });
+
+  if (name === 'browse') {
+    loadExperimentList();
+  } else if (name === 'create') {
+    // Clear browse-related panels; show local preview instead
+    selectedDetail = null;
+    document.getElementById('detail-section').style.display = 'none';
+    document.getElementById('interventions-section').style.display = 'none';
+    document.getElementById('metadata-section').style.display = 'none';
+    if (!editingName) clearEditMode();
+    updatePreview();
+  }
+}
+
+/* ── API helpers ─────────────────────────────────────────────────── */
+
+async function apiFetch(path, opts = {}) {
+  const url = API_BASE + path;
+  const resp = await fetch(url, opts);
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => ({}));
+    throw new Error(body.detail || `HTTP ${resp.status}`);
+  }
+  return resp.json();
+}
+
+function getAuth() {
+  if (authHeader) return authHeader;
+  const user = prompt('Username:');
+  if (!user) throw new Error('Authentication cancelled');
+  const pass = prompt('Password:');
+  if (pass === null) throw new Error('Authentication cancelled');
+  authHeader = 'Basic ' + btoa(user + ':' + pass);
+  return authHeader;
+}
+
+async function authFetch(path, opts = {}) {
+  const auth = getAuth();
+  opts.headers = { ...opts.headers, 'Authorization': auth };
+  const url = API_BASE + path;
+  const resp = await fetch(url, opts);
+  if (resp.status === 401) {
+    authHeader = null;  // clear bad credentials
+    const body = await resp.json().catch(() => ({}));
+    throw new Error(body.detail || 'Invalid credentials');
+  }
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => ({}));
+    throw new Error(body.detail || `HTTP ${resp.status}`);
+  }
+  return resp.json();
+}
+
+async function checkHealth() {
+  const el = document.getElementById('api-status');
+  if (!el) return; // Element no longer exists in UI
+  try {
+    await apiFetch('/health');
+    el.textContent = 'connected';
+    el.className = 'status ok';
+  } catch {
+    el.textContent = 'disconnected';
+    el.className = 'status err';
+  }
+}
+
+function debounce(fn, ms) {
+  let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+/* ── Scopes & channels ──────────────────────────────────────────── */
+
+async function loadScopes() {
+  const sel = document.getElementById('scope-select');
+  try {
+    scopeData = await apiFetch('/scopes');
+    sel.innerHTML = '<option value="">-- Select scope --</option>';
+    for (const s of scopeData) {
+      const opt = document.createElement('option');
+      opt.value = s.name;
+      opt.textContent = `${s.name} (${s.magnification}x, ${s.positions_per_channel} pos/ch)`;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      loadChannelsForScope(sel.value);
+      updatePreview();
+    });
+  } catch (e) {
+    sel.innerHTML = '<option value="">Failed to load scopes</option>';
+  }
+}
+
+async function loadChannelsForScope(scopeName) {
+  const container = document.getElementById('fluo-channels');
+  if (!scopeName) { container.innerHTML = ''; return; }
+
+  if (scopeChannels[scopeName]) {
+    renderFluoChannels(scopeChannels[scopeName]);
+    return;
+  }
+
+  try {
+    const channels = await apiFetch(`/scopes/${encodeURIComponent(scopeName)}/channels`);
+    scopeChannels[scopeName] = channels;
+    renderFluoChannels(channels);
+  } catch (e) {
+    container.innerHTML = '<span style="color:#999">Failed to load channels</span>';
+  }
+}
+
+function buildChannelTooltip(ch) {
+  const parts = [];
+  if (ch.description) parts.push(ch.description);
+  if (ch.settings) {
+    for (const [k, v] of Object.entries(ch.settings)) {
+      parts.push(`${k}: ${v}`);
+    }
+  }
+  return parts.join('\n') || ch.name;
+}
+
+function renderFluoChannels(channels) {
+  const container = document.getElementById('fluo-channels');
+  // Filter out BF — it's always included
+  const fluo = channels.filter(c => c.name !== 'BF');
+  container.innerHTML = '';
+  for (const ch of fluo) {
+    const row = document.createElement('div');
+    row.className = 'fluo-row';
+
+    const lbl = document.createElement('label');
+    lbl.className = 'fluo-toggle';
+    lbl.title = buildChannelTooltip(ch);
+    const inp = document.createElement('input');
+    inp.type = 'checkbox';
+    inp.value = ch.name;
+    inp.dataset.fluoName = ch.name;
+    lbl.appendChild(inp);
+    lbl.appendChild(document.createTextNode(ch.name));
+
+    const mfInput = document.createElement('input');
+    mfInput.type = 'text';
+    mfInput.className = 'fluo-mf-input';
+    mfInput.placeholder = 'MF channels (e.g. 1-4,6)';
+    mfInput.dataset.fluoMf = ch.name;
+    mfInput.title = 'MF channels to image (1-indexed, ranges OK). Leave blank for all.';
+    mfInput.addEventListener('change', () => { validateIntListInput(mfInput); updatePreview(); });
+    mfInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.target.blur(); } });
+
+    inp.addEventListener('change', () => {
+      lbl.classList.toggle('active', inp.checked);
+      mfInput.classList.toggle('visible', inp.checked);
+      if (!inp.checked) mfInput.value = '';
+      updatePreview();
+    });
+
+    row.appendChild(lbl);
+    row.appendChild(mfInput);
+    container.appendChild(row);
+  }
+}
+
+/* ── Schedule calculation (mirrors ExperimentConfigBuilder) ────── */
+
+/** Parse a string like "1,3-6,8" into [1,3,4,5,6,8]. Returns null if invalid. */
+function parseIntList(str) {
+  if (!str.trim()) return [];
+  const result = [];
+  for (const part of str.split(',')) {
+    const t = part.trim();
+    if (!t) continue;
+    const m = t.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      const lo = parseInt(m[1]), hi = parseInt(m[2]);
+      if (lo > hi) return null;
+      for (let i = lo; i <= hi; i++) result.push(i);
+    } else if (/^\d+$/.test(t)) {
+      result.push(parseInt(t));
+    } else {
+      return null;
+    }
+  }
+  return result;
+}
+
+/** Toggle .invalid class on an input based on parseIntList result. */
+function validateIntListInput(input) {
+  const val = input.value.trim();
+  input.classList.toggle('invalid', val !== '' && parseIntList(val) === null);
+}
+
+function getFormValues() {
+  const scopeName = document.getElementById('scope-select').value;
+  const scope = scopeData.find(s => s.name === scopeName);
+  const numM = parseInt(document.getElementById('num-channels').value) || 24;
+  const numP = scope ? scope.positions_per_channel : 9;
+  const numT = parseInt(document.getElementById('num-timepoints').value) || 396;
+  const numZ = parseInt(document.getElementById('num-z').value) || 5;
+  const intervalMin = parseInt(document.getElementById('interval-min').value) || 15;
+
+  const includeFluo = document.getElementById('include-fluo').checked;
+  const fluoInterval = parseInt(document.getElementById('fluo-interval').value) || 8;
+  const stagger = document.getElementById('stagger-fluo').checked;
+
+  // Selected fluorescence channels and per-channel MF restrictions
+  const fluoChannelEls = document.querySelectorAll('#fluo-channels input[data-fluo-name]:checked');
+  const fluoChannels = Array.from(fluoChannelEls).map(el => el.value);
+  const fluoMfChannels = {};
+  for (const name of fluoChannels) {
+    const mfInput = document.querySelector(`input[data-fluo-mf="${name}"]`);
+    if (mfInput) {
+      const nums = parseIntList(mfInput.value);
+      if (nums && nums.length > 0) fluoMfChannels[name] = nums;
+    }
+  }
+
+  // Build imaging channel list: BF + selected fluo
+  const imagingChannels = ['BF'];
+  if (includeFluo && fluoChannels.length > 0) {
+    imagingChannels.push(...fluoChannels);
+  }
+
+  // Skip positions
+  const skipPositions = parseIntList(document.getElementById('skip-positions').value) || [];
+
+  // Skip channels
+  const skipChannels = parseIntList(document.getElementById('skip-channels').value) || [];
+
+  return { numM, numP, numT, numZ, intervalMin, includeFluo, fluoInterval, stagger, imagingChannels, fluoChannels, fluoMfChannels, skipPositions, skipChannels };
+}
+
+function calculateSchedule(params) {
+  const { numM, numP, numT, numZ, imagingChannels, includeFluo, fluoInterval, stagger, fluoMfChannels, skipPositions, skipChannels } = params;
+  const numC = imagingChannels.length;
+
+  // Build 5D boolean: [T][M][P][Z][C] — but we only need [T][M][C] for the heatmap
+  // For total image count we need to account for P and Z
+  // schedule3d[t][m][c] = true/false (before skip)
+  // then multiply by active positions and Z
+
+  const schedule = []; // [c] -> 2D array [m][t] of image count (summed over P, Z)
+
+  // Count active positions per channel after skips
+  const activePositions = numP - skipPositions.filter(p => p >= 0 && p < numP).length;
+
+  for (let c = 0; c < numC; c++) {
+    const chName = imagingChannels[c];
+    const heatmap = Array.from({ length: numM }, () => new Float32Array(numT));
+
+    // MF channels allowed for this imaging channel (1-indexed list, or null for all)
+    const allowedMf = (chName !== 'BF' && fluoMfChannels && fluoMfChannels[chName]) || null;
+
+    for (let m = 0; m < numM; m++) {
+      // Skip this microfluidic channel? (1-indexed)
+      if (skipChannels.includes(m + 1)) continue;
+      // Skip if this fluo channel is restricted to specific MF channels
+      if (allowedMf && !allowedMf.includes(m + 1)) continue;
+
+      for (let t = 0; t < numT; t++) {
+        let active = false;
+        if (chName === 'BF') {
+          // BF images every timepoint
+          active = true;
+        } else {
+          // Fluorescence
+          if (stagger) {
+            active = (t % fluoInterval) === (m % fluoInterval);
+          } else {
+            // No stagger: all channels at t % interval == 0
+            active = (t % fluoInterval) === 0;
+          }
+        }
+        if (active) {
+          heatmap[m][t] = activePositions * numZ;
+        }
+      }
+    }
+    schedule.push({ name: chName, heatmap });
+  }
+
+  // Total images
+  let totalImages = 0;
+  for (const ch of schedule) {
+    for (let m = 0; m < numM; m++) {
+      for (let t = 0; t < numT; t++) {
+        totalImages += ch.heatmap[m][t];
+      }
+    }
+  }
+
+  return { schedule, totalImages, numC, numM, numT };
+}
+
+function updatePreview() {
+  const params = getFormValues();
+  const { schedule, totalImages, numM, numT } = calculateSchedule(params);
+
+  const plotDiv = document.getElementById('schedule-heatmap');
+  const statsDiv = document.getElementById('schedule-stats');
+
+  if (schedule.length === 0) {
+    Plotly.purge(plotDiv);
+    statsDiv.textContent = '';
+    return;
+  }
+
+  // Show one heatmap per imaging channel, stacked vertically
+  const traces = [];
+  const numChannels = schedule.length;
+  // For a combined view, show BF + each fluo as subplots
+  // Simple approach: tabs or combined
+  // Let's do a combined approach with subplot per channel
+
+  // Use Plotly subplots: one row per imaging channel
+  const data = [];
+  const yLabels = Array.from({ length: numM }, (_, i) => `Ch ${i + 1}`);
+
+  // Bucket-aggregate timepoints if there are too many to render directly.
+  // Aggregating by SUM (not skipping) preserves sparse imaging events —
+  // skipping every Nth tp would hide single-frame fluorescence imaging
+  // that lands on a dropped timepoint.
+  const { xLabels, bucketSize } = makeTimepointBuckets(numT);
+
+  for (let c = 0; c < numChannels; c++) {
+    const z = [];
+    for (let m = 0; m < numM; m++) {
+      z.push(aggregateTimepointsSum(schedule[c].heatmap[m], numT, bucketSize));
+    }
+
+    data.push({
+      z,
+      x: xLabels,
+      y: yLabels,
+      type: 'heatmap',
+      colorscale: c === 0 ? 'Greys' : (schedule[c].name.toLowerCase().includes('gfp') ? 'Greens' :
+                   schedule[c].name.toLowerCase().includes('cherry') || schedule[c].name.toLowerCase().includes('rfp') ? 'Reds' : 'Blues'),
+      showscale: false,
+      xaxis: c === 0 ? 'x' : `x${c + 1}`,
+      yaxis: c === 0 ? 'y' : `y${c + 1}`,
+      hovertemplate: `${schedule[c].name}<br>MF Channel: %{y}<br>Timepoint: %{x}<br>Images: %{z}<extra></extra>`,
+    });
+  }
+
+  const heightPerPlot = Math.max(150, numM * 14 + 40);
+  const totalHeight = heightPerPlot * numChannels + 40;
+  const gap = 0.08;
+
+  const layout = {
+    height: totalHeight,
+    margin: { l: 60, r: 20, t: 30, b: 40 },
+    grid: { rows: numChannels, columns: 1, pattern: 'independent', ygap: gap },
+  };
+
+  // Configure each subplot axis
+  for (let c = 0; c < numChannels; c++) {
+    const xKey = c === 0 ? 'xaxis' : `xaxis${c + 1}`;
+    const yKey = c === 0 ? 'yaxis' : `yaxis${c + 1}`;
+    layout[xKey] = {
+      title: c === numChannels - 1 ? 'Timepoint' : '',
+      showticklabels: c === numChannels - 1,
+    };
+    layout[yKey] = {
+      title: schedule[c].name,
+      autorange: 'reversed',
+    };
+  }
+
+  Plotly.react(plotDiv, data, layout, { responsive: true, displayModeBar: false });
+
+  const durationHrs = (params.numT * params.intervalMin / 60).toFixed(1);
+  statsDiv.innerHTML = `Total images: <b>${totalImages.toLocaleString()}</b> | ` +
+    `Duration: <b>${durationHrs} hours</b> (${params.numT} tp x ${params.intervalMin} min) | ` +
+    `Channels: ${params.imagingChannels.join(', ')}`;
+}
+
+/* ── Create / Dry Run ────────────────────────────────────────────── */
+
+function buildRequest(dryRun = false) {
+  const v = getFormValues();
+  const req = {
+    name: document.getElementById('exp-name').value.trim(),
+    scope_name: document.getElementById('scope-select').value,
+    chip_name: document.getElementById('chip-name').value.trim(),
+    num_channels: v.numM,
+    num_timepoints: v.numT,
+    interval_minutes: v.intervalMin,
+    num_z_slices: v.numZ,
+    z_range_um: parseFloat(document.getElementById('z-range').value) || 8.0,
+    include_fluorescence: v.includeFluo,
+    fluorescence_channels: v.fluoChannels.length > 0 ? v.fluoChannels : undefined,
+    fluorescence_interval: v.fluoInterval,
+    stagger_fluorescence: v.stagger,
+    dry_run: dryRun,
+  };
+
+  // Owner email (optional)
+  const ownerEmail = document.getElementById('owner-email').value.trim();
+  if (ownerEmail) req.owner_email = ownerEmail;
+
+  // Per-fluorescence-channel MF channel restrictions
+  if (v.fluoMfChannels && Object.keys(v.fluoMfChannels).length > 0) {
+    req.fluorescence_mf_channels = v.fluoMfChannels;
+  }
+
+  const chipDate = document.getElementById('chip-date').value;
+  if (chipDate) req.chip_date_made = chipDate;
+
+  if (v.skipPositions.length > 0) req.skip_positions = v.skipPositions;
+  if (v.skipChannels.length > 0) req.skip_channels = v.skipChannels;
+
+  return req;
+}
+
+async function dryRun() {
+  const resultDiv = document.getElementById('create-result');
+  try {
+    const req = buildRequest(true);
+    if (!req.name || !req.scope_name || !req.chip_name) {
+      resultDiv.innerHTML = '<div class="result-box result-error">Please fill in name, scope, and chip.</div>';
+      return;
+    }
+    resultDiv.innerHTML = '<div class="result-box result-info">Running dry run...</div>';
+    const resp = await authFetch('/experiments/standard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+    resultDiv.innerHTML = `<div class="result-box result-info">` +
+      `DRY RUN - Preview Only\n` +
+      `Name: ${resp.name}\n` +
+      `Scope: ${resp.scope}\n` +
+      `Chip: ${resp.chip}\n` +
+      `MF Channels: ${resp.num_channels}\n` +
+      `Positions: ${resp.num_positions}\n` +
+      `Timepoints: ${resp.num_timepoints}\n` +
+      `Z-Planes: ${resp.num_z_planes}\n` +
+      `Imaging Channels: ${resp.num_imaging_channels}\n` +
+      `Total Images: ${resp.total_images.toLocaleString()}\n` +
+      `</div>`;
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="result-box result-error">Error: ${e.message}</div>`;
+  }
+}
+
+async function createOrUpdateExperiment() {
+  const resultDiv = document.getElementById('create-result');
+  const isEdit = !!editingName;
+  const req = buildRequest(false);
+  if (!req.name || !req.scope_name || !req.chip_name) {
+    resultDiv.innerHTML = '<div class="result-box result-error">Please fill in name, scope, and chip.</div>';
+    return;
+  }
+
+  const action = isEdit ? 'Update' : 'Create';
+  if (!confirm(`${action} experiment "${req.name}"?\n\nThis will write to the database.`)) return;
+
+  try {
+    const url = isEdit
+      ? `/experiments/${encodeURIComponent(editingName)}`
+      : '/experiments/standard';
+    const method = isEdit ? 'PUT' : 'POST';
+
+    resultDiv.innerHTML = `<div class="result-box result-info">${isEdit ? 'Updating' : 'Creating'} experiment...</div>`;
+    const resp = await authFetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+    // Save chip design if provided (works for both create and edit)
+    const chipDesign = document.getElementById('chip-design-create').value.trim();
+    if (chipDesign) {
+      try {
+        await authFetch(`/experiments/${encodeURIComponent(resp.name)}/chip-design`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ design: chipDesign }),
+        });
+      } catch (e) {
+        console.warn('Failed to save chip design:', e);
+      }
+    }
+    resultDiv.innerHTML = `<div class="result-box result-success">` +
+      `Experiment ${isEdit ? 'updated' : 'created'}!\n` +
+      `Name: ${resp.name}\n` +
+      `Total Images: ${resp.total_images.toLocaleString()}\n` +
+      `${resp.message}` +
+      `</div>`;
+    if (isEdit) clearEditMode();
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="result-box result-error">Error: ${e.message}</div>`;
+  }
+}
+
+/* ── Browse experiments ──────────────────────────────────────────── */
+
+async function loadExperimentList() {
+  const statusDiv = document.getElementById('browse-status');
+  const tbody = document.getElementById('browse-body');
+  statusDiv.textContent = 'Loading...';
+
+  try {
+    browseData = await apiFetch('/experiments?limit=10');
+    statusDiv.textContent = `${browseData.length} experiments`;
+    renderExperimentTable(browseData);
+  } catch (e) {
+    // Fallback: the endpoint might not exist yet
+    statusDiv.textContent = `Could not list experiments: ${e.message}`;
+    tbody.innerHTML = '';
+  }
+}
+
+const searchExperiments = debounce(async function() {
+  const q = document.getElementById('browse-search').value.trim();
+  const statusDiv = document.getElementById('browse-status');
+  try {
+    const params = q ? `?search=${encodeURIComponent(q)}&limit=200` : '?limit=10';
+    statusDiv.textContent = 'Searching...';
+    browseData = await apiFetch('/experiments' + params);
+    renderExperimentTable(browseData);
+    statusDiv.textContent = `${browseData.length} experiment${browseData.length !== 1 ? 's' : ''}${q ? ` matching "${q}"` : ''}`;
+  } catch (e) {
+    statusDiv.textContent = `Search failed: ${e.message}`;
+  }
+}, 300);
+
+function renderExperimentTable(data) {
+  const tbody = document.getElementById('browse-body');
+  tbody.innerHTML = '';
+  for (const exp of data) {
+    const tr = document.createElement('tr');
+    tr.className = 'clickable';
+    tr.innerHTML = `
+      <td>${exp.name}</td>
+      <td>${exp.scope || ''}</td>
+      <td>${exp.chip || ''}</td>
+      <td>${exp.chip_n_channels || ''}</td>
+      <td>${exp.num_timepoints || ''}</td>
+      <td><span class="status-badge ${exp.acquired ? 'badge-yes' : 'badge-no'}">${exp.acquired ? 'Yes' : 'No'}</span></td>
+    `;
+    tr.addEventListener('click', () => showExperimentDetail(exp.name));
+    tbody.appendChild(tr);
+  }
+}
+
+async function showExperimentDetail(name) {
+  const section = document.getElementById('detail-section');
+  const content = document.getElementById('detail-content');
+  section.style.display = '';
+
+  try {
+    const detail = await apiFetch(`/experiments/${encodeURIComponent(name)}`);
+    selectedDetail = detail;
+    content.innerHTML = `<div class="result-box result-info">` +
+      `Name: ${detail.name}\n` +
+      `Scope: ${detail.scope}\n` +
+      `Chip: ${detail.chip} (${detail.chip_n_channels} channels)\n` +
+      `Positions: ${detail.num_positions}\n` +
+      `Timepoints: ${detail.num_timepoints}\n` +
+      `Z-Planes: ${detail.num_z_planes}\n` +
+      `Imaging Channels: ${detail.imaging_channels.join(', ')}\n` +
+      `Owner: ${detail.owner_email || 'N/A'}\n` +
+      `Output: ${detail.output_directory || 'N/A'}\n` +
+      `Acquired: ${detail.acquired ? 'Yes' : 'No'} | Processed: ${detail.processed ? 'Yes' : 'No'}` +
+      `</div>`;
+    // Load schedule, interventions, microfluidics config, and metadata
+    loadExperimentSchedule(name);
+    loadInterventions(name);
+    loadMicrofluidicsConfig(name);
+    loadMetadata(name);
+  } catch (e) {
+    content.innerHTML = `<div class="result-box result-error">Error: ${e.message}</div>`;
+  }
+}
+
+let editingName = null; // non-null when editing an existing experiment
+
+function editExperiment() {
+  if (!selectedDetail) return;
+  if (selectedDetail.acquired) {
+    alert('Cannot edit an experiment that has already been acquired.');
+    return;
+  }
+  const d = selectedDetail;
+
+  // Switch to create tab in edit mode
+  editingName = d.name;
+  showTab('create');
+
+  // Populate form with existing values
+  document.getElementById('exp-name').value = d.name;
+  document.getElementById('exp-name').readOnly = true;
+  document.getElementById('exp-name').style.background = '#f1f3f5';
+  document.getElementById('owner-email').value = d.owner_email || '';
+  // Chip name is editable in edit mode so the user can swap microfluidic devices.
+  document.getElementById('chip-name').value = d.chip || '';
+  document.getElementById('chip-name').readOnly = false;
+  document.getElementById('chip-name').style.background = '';
+  document.getElementById('chip-date').value = d.chip_date_made || '';
+  document.getElementById('chip-design-create').value = d.chip_design || '';
+
+  const scopeSel = document.getElementById('scope-select');
+  for (const opt of scopeSel.options) {
+    if (opt.value === d.scope) { scopeSel.value = d.scope; break; }
+  }
+
+  document.getElementById('num-channels').value = d.chip_n_channels || 24;
+  document.getElementById('num-timepoints').value = d.num_timepoints || 396;
+  if (d.num_z_planes) document.getElementById('num-z').value = d.num_z_planes;
+  if (d.z_range_um != null) document.getElementById('z-range').value = d.z_range_um;
+  document.getElementById('skip-channels').value = (d.skip_channels && d.skip_channels.length)
+    ? d.skip_channels.join(',') : '';
+
+  const fluoChans = (d.imaging_channels || []).filter(c => c !== 'BF');
+  const includeFluo = fluoChans.length > 0;
+  document.getElementById('include-fluo').checked = includeFluo;
+  document.getElementById('fluo-options').style.display = includeFluo ? '' : 'none';
+
+  if (includeFluo) {
+    const fluoMfMap = d.fluorescence_mf_channels || {};
+    loadChannelsForScope(d.scope).then(() => {
+      document.querySelectorAll('#fluo-channels input[data-fluo-name]').forEach(inp => {
+        const checked = fluoChans.includes(inp.value);
+        inp.checked = checked;
+        inp.closest('.fluo-toggle')?.classList.toggle('active', checked);
+        const mfInput = document.querySelector(`input[data-fluo-mf="${inp.value}"]`);
+        if (mfInput) {
+          mfInput.classList.toggle('visible', checked);
+          mfInput.value = (checked && fluoMfMap[inp.value]) ? fluoMfMap[inp.value].join(',') : '';
+        }
+      });
+      updatePreview();
+    });
+  }
+
+  // Update buttons
+  document.getElementById('btn-create').textContent = 'Update Experiment';
+  document.getElementById('btn-create').dataset.mode = 'edit';
+
+  updatePreview();
+}
+
+function clearEditMode() {
+  editingName = null;
+  document.getElementById('exp-name').readOnly = false;
+  document.getElementById('exp-name').style.background = '';
+  document.getElementById('chip-name').readOnly = false;
+  document.getElementById('chip-name').style.background = '';
+  document.getElementById('btn-create').textContent = 'Create Experiment';
+  document.getElementById('btn-create').dataset.mode = 'create';
+}
+
+function cloneExperiment() {
+  if (!selectedDetail) return;
+  const d = selectedDetail;
+
+  // Switch to create tab (clear edit mode)
+  clearEditMode();
+  showTab('create');
+
+  // Pre-populate form (clear chip name — chips can't be reused)
+  document.getElementById('exp-name').value = '';
+  document.getElementById('owner-email').value = d.owner_email || '';
+  document.getElementById('chip-name').value = '';
+  document.getElementById('chip-design-create').value = '';
+
+  // Set scope if available
+  const scopeSel = document.getElementById('scope-select');
+  for (const opt of scopeSel.options) {
+    if (opt.value === d.scope) { scopeSel.value = d.scope; break; }
+  }
+
+  document.getElementById('num-channels').value = d.chip_n_channels || 24;
+  document.getElementById('num-timepoints').value = d.num_timepoints || 396;
+
+  // Set fluorescence if there are non-BF channels
+  const fluoChans = (d.imaging_channels || []).filter(c => c !== 'BF');
+  const includeFluo = fluoChans.length > 0;
+  document.getElementById('include-fluo').checked = includeFluo;
+  document.getElementById('fluo-options').style.display = includeFluo ? '' : 'none';
+
+  if (includeFluo) {
+    loadChannelsForScope(d.scope).then(() => {
+      // Check the matching fluorescence channels
+      document.querySelectorAll('#fluo-channels input').forEach(inp => {
+        const checked = fluoChans.includes(inp.value);
+        inp.checked = checked;
+        inp.parentElement.classList.toggle('active', checked);
+      });
+      updatePreview();
+    });
+  }
+
+  updatePreview();
+}
+
+async function deleteExperiment() {
+  if (!selectedDetail) return;
+  const name = selectedDetail.name;
+
+  if (!confirm(`DELETE experiment "${name}"?\n\nThis is permanent and cannot be undone.`)) return;
+
+  try {
+    await authFetch(`/experiments/${encodeURIComponent(name)}?confirm=true`, { method: 'DELETE' });
+    document.getElementById('detail-content').innerHTML =
+      `<div class="result-box result-success">Experiment "${name}" deleted.</div>`;
+    selectedDetail = null;
+    // Refresh list
+    loadExperimentList();
+  } catch (e) {
+    document.getElementById('detail-content').innerHTML =
+      `<div class="result-box result-error">Delete failed: ${e.message}</div>`;
+  }
+}
+
+/* ── Load schedule from API (for browsed experiments) ───────────── */
+
+async function loadExperimentSchedule(expName) {
+  const plotDiv = document.getElementById('schedule-heatmap');
+  const statsDiv = document.getElementById('schedule-stats');
+
+  try {
+    const sched = await apiFetch(`/experiments/${encodeURIComponent(expName)}/schedule`);
+    const { num_m: numM, num_t: numT, channels } = sched;
+    const numChannels = channels.length;
+
+    if (numChannels === 0) {
+      Plotly.purge(plotDiv);
+      statsDiv.textContent = 'No imaging channels';
+      return;
+    }
+
+    const yLabels = Array.from({ length: numM }, (_, i) => `Ch ${i + 1}`);
+    const { xLabels: tIndices, bucketSize } = makeTimepointBuckets(numT);
+
+    const data = [];
+    for (let c = 0; c < numChannels; c++) {
+      const z = [];
+      for (let m = 0; m < numM; m++) {
+        z.push(aggregateTimepointsSum(channels[c].heatmap[m], numT, bucketSize));
+      }
+
+      const chName = channels[c].name.toLowerCase();
+      const colorscale = chName === 'bf' ? 'Greys'
+        : chName.includes('gfp') ? 'Greens'
+        : chName.includes('cherry') || chName.includes('rfp') ? 'Reds'
+        : 'Blues';
+
+      data.push({
+        z, x: tIndices, y: yLabels,
+        type: 'heatmap', colorscale, showscale: false,
+        xaxis: c === 0 ? 'x' : `x${c + 1}`,
+        yaxis: c === 0 ? 'y' : `y${c + 1}`,
+        hovertemplate: `${channels[c].name}<br>MF Channel: %{y}<br>Timepoint: %{x}<br>Images: %{z}<extra></extra>`,
+      });
+    }
+
+    const heightPerPlot = Math.max(150, numM * 14 + 40);
+    const totalHeight = heightPerPlot * numChannels + 40;
+
+    const layout = {
+      height: totalHeight,
+      margin: { l: 60, r: 20, t: 30, b: 40 },
+      grid: { rows: numChannels, columns: 1, pattern: 'independent', ygap: 0.08 },
+    };
+
+    for (let c = 0; c < numChannels; c++) {
+      const xKey = c === 0 ? 'xaxis' : `xaxis${c + 1}`;
+      const yKey = c === 0 ? 'yaxis' : `yaxis${c + 1}`;
+      layout[xKey] = {
+        title: c === numChannels - 1 ? 'Timepoint' : '',
+        showticklabels: c === numChannels - 1,
+      };
+      layout[yKey] = {
+        title: channels[c].name,
+        autorange: 'reversed',
+      };
+    }
+
+    Plotly.react(plotDiv, data, layout, { responsive: true, displayModeBar: false });
+
+    let totalImages = 0;
+    for (const ch of channels) {
+      for (const row of ch.heatmap) {
+        for (const v of row) totalImages += v;
+      }
+    }
+    statsDiv.innerHTML = `Total images: <b>${totalImages.toLocaleString()}</b> | ` +
+      `${numT} timepoints | Channels: ${channels.map(c => c.name).join(', ')}`;
+
+  } catch (e) {
+    statsDiv.textContent = `Failed to load schedule: ${e.message}`;
+  }
+}
+
+/* ── Microfluidic interventions ──────────────────────────────────── */
+
+let mfConfig = null; // cached microfluidics config for selected experiment
+
+async function loadMicrofluidicsConfig(expName) {
+  const section = document.getElementById('interventions-section');
+  const valveSel = document.getElementById('valve-state');
+  const regHint = document.getElementById('pressure-reg-hint');
+  const psiHint = document.getElementById('pressure-psi-hint');
+
+  try {
+    mfConfig = await apiFetch(`/experiments/${encodeURIComponent(expName)}/microfluidics`);
+    section.style.display = '';
+
+    // Populate valve state dropdown
+    const states = Object.keys(mfConfig.valve_named_states || {});
+    valveSel.innerHTML = states.length
+      ? states.map(s => `<option value="${s}">${s}</option>`).join('')
+      : '<option value="">No valve states configured</option>';
+
+    // Set hints for pressure
+    regHint.textContent = `0–${Math.max(0, mfConfig.regulator_n_channels - 1)}`;
+    psiHint.textContent = `max ${mfConfig.regulator_max_psi} PSI`;
+    document.getElementById('pressure-reg-idx').max = Math.max(0, mfConfig.regulator_n_channels - 1);
+    document.getElementById('pressure-psi').max = mfConfig.regulator_max_psi;
+  } catch {
+    // No microfluidics config — hide the section
+    section.style.display = 'none';
+    mfConfig = null;
+  }
+}
+
+async function loadInterventions(expName) {
+  const tbody = document.getElementById('interventions-body');
+  const status = document.getElementById('interventions-status');
+
+  try {
+    const items = await apiFetch(`/experiments/${encodeURIComponent(expName)}/interventions`);
+    tbody.innerHTML = '';
+    for (const iv of items) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${iv.time_minutes}</td>
+        <td>${iv.type}</td>
+        <td>${iv.details}</td>
+        <td><button class="btn btn-danger" style="padding:2px 8px; font-size:11px"
+              onclick="deleteIntervention(${iv.id})">x</button></td>
+      `;
+      tbody.appendChild(tr);
+    }
+    status.textContent = `${items.length} intervention${items.length !== 1 ? 's' : ''} scheduled`;
+  } catch (e) {
+    status.textContent = `Failed to load: ${e.message}`;
+  }
+}
+
+async function addValveChange() {
+  if (!selectedDetail) return;
+  const resultDiv = document.getElementById('intervention-result');
+  const time = parseInt(document.getElementById('valve-time').value);
+  const state = document.getElementById('valve-state').value;
+  if (!state) { resultDiv.innerHTML = '<div class="result-box result-error">Select a valve state</div>'; return; }
+
+  try {
+    await authFetch(`/experiments/${encodeURIComponent(selectedDetail.name)}/interventions/valve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ time_minutes: time, valve_state_name: state }),
+    });
+    resultDiv.innerHTML = '<div class="result-box result-success">Valve change scheduled</div>';
+    loadInterventions(selectedDetail.name);
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="result-box result-error">${e.message}</div>`;
+  }
+}
+
+async function addPressureChange() {
+  if (!selectedDetail) return;
+  const resultDiv = document.getElementById('intervention-result');
+  const time = parseInt(document.getElementById('pressure-time').value);
+  const regIdx = parseInt(document.getElementById('pressure-reg-idx').value);
+  const psi = parseFloat(document.getElementById('pressure-psi').value);
+
+  try {
+    await authFetch(`/experiments/${encodeURIComponent(selectedDetail.name)}/interventions/pressure`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ time_minutes: time, regulator_idx: regIdx, pressure_psi: psi }),
+    });
+    resultDiv.innerHTML = '<div class="result-box result-success">Pressure change scheduled</div>';
+    loadInterventions(selectedDetail.name);
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="result-box result-error">${e.message}</div>`;
+  }
+}
+
+async function deleteIntervention(ivId) {
+  if (!selectedDetail) return;
+  if (!confirm('Delete this intervention?')) return;
+  try {
+    await authFetch(`/experiments/${encodeURIComponent(selectedDetail.name)}/interventions/${ivId}`, {
+      method: 'DELETE',
+    });
+    loadInterventions(selectedDetail.name);
+  } catch (e) {
+    document.getElementById('intervention-result').innerHTML =
+      `<div class="result-box result-error">${e.message}</div>`;
+  }
+}
+
+/* ── Metadata ──────────────────────────────────────────────────── */
+
+let chipDesignInfo = null; // { design, is_switching }
+
+async function loadMetadata(expName) {
+  const section = document.getElementById('metadata-section');
+  section.style.display = '';
+  // Fetch chip design info (needed to determine switching vs standard for entry form)
+  try {
+    chipDesignInfo = await apiFetch(`/experiments/${encodeURIComponent(expName)}/chip-design`);
+    const hint = document.getElementById('metadata-switching-hint');
+    hint.textContent = chipDesignInfo.is_switching
+      ? 'Switching chip: media ports A/B/C columns shown'
+      : 'Standard chip: single media port';
+  } catch {
+    chipDesignInfo = null;
+  }
+  loadMetadataTable(expName);
+  loadRecipes();
+}
+
+async function loadMetadataTable(expName) {
+  const tbody = document.getElementById('metadata-body');
+  const status = document.getElementById('metadata-status');
+  try {
+    const rows = await apiFetch(`/experiments/${encodeURIComponent(expName)}/metadata`);
+    tbody.innerHTML = '';
+    if (rows.length === 0) {
+      status.textContent = 'No metadata entered';
+      return;
+    }
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.channel}</td><td>${r.strain || ''}</td><td>${r.media || ''}</td>`
+        + `<td>${r.culture_media || ''}</td><td>${r.culture_od != null ? r.culture_od : ''}</td>`;
+      tbody.appendChild(tr);
+    }
+    status.textContent = `${rows.length} channel(s)`;
+  } catch {
+    status.textContent = 'No metadata entered';
+    tbody.innerHTML = '';
+  }
+}
+
+let recipesList = [];
+async function loadRecipes() {
+  if (recipesList.length > 0) return;
+  try {
+    recipesList = await apiFetch('/recipes');
+    const dl = document.getElementById('recipe-list');
+    dl.innerHTML = '';
+    for (const r of recipesList) {
+      const opt = document.createElement('option');
+      opt.value = r.name;
+      dl.appendChild(opt);
+    }
+  } catch { /* ignore */ }
+}
+
+function getMetadataColumns() {
+  const isSwitching = chipDesignInfo && chipDesignInfo.is_switching;
+  const cols = [
+    { key: 'channel', label: 'Ch', type: 'number', width: '50px' },
+    { key: 'strain', label: 'Strain', type: 'text', width: '100px' },
+    { key: 'Genotype', label: 'Genotype', type: 'text', width: '140px' },
+    { key: 'media_recipe_name', label: isSwitching ? 'Media A' : 'Media', type: 'recipe', width: '120px' },
+    { key: 'media_date_made', label: isSwitching ? 'Date A' : 'Media Date', type: 'date', width: '120px' },
+    { key: 'media_creators_initials', label: 'Initials', type: 'text', width: '60px' },
+    { key: 'media_measured_pH', label: 'pH', type: 'number', width: '55px', step: '0.1' },
+  ];
+
+  if (isSwitching) {
+    cols.push(
+      { key: 'media_b_recipe_name', label: 'Media B', type: 'recipe', width: '120px' },
+      { key: 'media_b_date_made', label: 'Date B', type: 'date', width: '120px' },
+      { key: 'media_b_creators_initials', label: 'Init B', type: 'text', width: '60px' },
+      { key: 'media_b_measured_pH', label: 'pH B', type: 'number', width: '55px', step: '0.1' },
+      { key: 'switch_time_hours', label: 'Switch (hrs)', type: 'number', width: '80px' },
+    );
+  }
+
+  cols.push(
+    { key: 'loaded_od', label: 'OD', type: 'number', width: '60px', step: '0.01' },
+    { key: 'pregrowth_format', label: 'Pregrowth', type: 'text', width: '80px' },
+  );
+
+  return cols;
+}
+
+function addMetadataRows() {
+  if (!selectedDetail) return;
+  const nCh = selectedDetail.chip_n_channels || 24;
+  const cols = getMetadataColumns();
+
+  // Build header
+  const thead = document.getElementById('metadata-entry-head');
+  thead.innerHTML = '<tr>' + cols.map(c => `<th style="font-size:11px">${c.label}</th>`).join('') + '</tr>';
+
+  // Build rows
+  const tbody = document.getElementById('metadata-entry-body');
+  tbody.innerHTML = '';
+  for (let ch = 1; ch <= nCh; ch++) {
+    const tr = document.createElement('tr');
+    for (const col of cols) {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.dataset.col = col.key;
+      inp.style.width = col.width;
+      inp.style.fontSize = '12px';
+      inp.style.padding = '3px 5px';
+      inp.style.border = '1px solid #dee2e6';
+      inp.style.borderRadius = '3px';
+
+      if (col.type === 'number') {
+        inp.type = 'number';
+        if (col.step) inp.step = col.step;
+      } else if (col.type === 'date') {
+        inp.type = 'text';
+        inp.placeholder = 'YYYY-MM-DD';
+      } else if (col.type === 'recipe') {
+        inp.type = 'text';
+        inp.setAttribute('list', 'recipe-list');
+      } else {
+        inp.type = 'text';
+      }
+
+      if (col.key === 'channel') {
+        inp.value = ch;
+        inp.readOnly = true;
+        inp.style.background = '#f1f3f5';
+      }
+
+      td.appendChild(inp);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+function downloadMetadataTemplate() {
+  if (!selectedDetail) return;
+  const nCh = selectedDetail.chip_n_channels || 24;
+  const cols = getMetadataColumns();
+  const header = cols.map(c => c.label).join('\t');
+  const rows = [];
+  for (let ch = 1; ch <= nCh; ch++) {
+    const cells = cols.map(c => c.key === 'channel' ? ch : '');
+    rows.push(cells.join('\t'));
+  }
+  const tsv = header + '\n' + rows.join('\n') + '\n';
+  const blob = new Blob([tsv], { type: 'text/tab-separated-values' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${selectedDetail.name}_metadata_template.tsv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// Handle paste from spreadsheet (tab-separated rows or single column from clipboard)
+document.addEventListener('paste', function(e) {
+  const tbody = document.getElementById('metadata-entry-body');
+  if (!tbody || !tbody.children.length) return;
+
+  // Only handle paste when focus is inside the metadata entry table
+  const active = document.activeElement;
+  if (!active || !active.dataset.col || !active.closest('#metadata-entry-body')) return;
+
+  const clipText = (e.clipboardData || window.clipboardData).getData('text');
+  if (!clipText) return;
+
+  const trimmed = clipText.replace(/\r\n$/, '').replace(/\n$/, '');
+  const hasMultipleLines = trimmed.includes('\n');
+  const hasTabs = trimmed.includes('\t');
+
+  // Only intercept multi-cell pastes (has tabs or multiple lines)
+  if (!hasMultipleLines && !hasTabs) return;
+
+  e.preventDefault();
+
+  const cols = getMetadataColumns();
+  const rows = Array.from(tbody.children);
+
+  // Find starting row and column index from focused cell
+  const startRow = rows.indexOf(active.closest('tr'));
+  const startCol = cols.findIndex(c => c.key === active.dataset.col);
+  if (startRow < 0 || startCol < 0) return;
+
+  const pastedRows = trimmed.split(/\r?\n/);
+
+  for (let r = 0; r < pastedRows.length; r++) {
+    const rowIdx = startRow + r;
+    if (rowIdx >= rows.length) break;
+    const cells = pastedRows[r].split('\t');
+    for (let c = 0; c < cells.length; c++) {
+      const colIdx = startCol + c;
+      if (colIdx >= cols.length) break;
+      const col = cols[colIdx];
+      if (col.key === 'channel') continue; // don't overwrite channel numbers
+      const inp = rows[rowIdx].querySelector(`input[data-col="${col.key}"]`);
+      if (inp) inp.value = cells[c].trim();
+    }
+  }
+});
+
+function clearMetadataForm() {
+  document.getElementById('metadata-entry-head').innerHTML = '<tr></tr>';
+  document.getElementById('metadata-entry-body').innerHTML = '';
+  document.getElementById('metadata-entry-result').innerHTML = '';
+}
+
+async function submitMetadata() {
+  if (!selectedDetail) return;
+  const resultDiv = document.getElementById('metadata-entry-result');
+  const tbody = document.getElementById('metadata-entry-body');
+  const cols = getMetadataColumns();
+
+  // Collect rows
+  const rows = [];
+  for (const tr of tbody.children) {
+    const row = {};
+    let hasData = false;
+    for (const col of cols) {
+      const inp = tr.querySelector(`input[data-col="${col.key}"]`);
+      if (!inp) continue;
+      const val = inp.value.trim();
+      if (col.type === 'number' && val !== '') {
+        row[col.key] = parseFloat(val);
+      } else if (col.type === 'number') {
+        // Empty number field -> null
+        row[col.key] = null;
+      } else {
+        // Text/date/recipe fields -> use value as-is (empty string if blank)
+        row[col.key] = val;
+      }
+      if (col.key !== 'channel' && val) hasData = true;
+    }
+    if (hasData) rows.push(row);
+  }
+
+  if (rows.length === 0) {
+    resultDiv.innerHTML = '<div class="result-box result-error">No data entered</div>';
+    return;
+  }
+
+  // Validate required fields
+  for (const r of rows) {
+    if (!r.strain || !r.media_recipe_name || !r.media_date_made || !r.media_creators_initials) {
+      const missing = [];
+      if (!r.strain) missing.push('strain');
+      if (!r.media_recipe_name) missing.push('media recipe');
+      if (!r.media_date_made) missing.push('media date');
+      if (!r.media_creators_initials) missing.push('initials');
+      resultDiv.innerHTML = `<div class="result-box result-error">Channel ${r.channel}: missing required fields: ${missing.join(', ')}</div>`;
+      return;
+    }
+  }
+
+  if (!confirm(`Submit metadata for ${rows.length} channel(s)?\n\nThis will write to the database.`)) return;
+
+  try {
+    resultDiv.innerHTML = '<div class="result-box result-info">Submitting...</div>';
+    const resp = await authFetch(`/experiments/${encodeURIComponent(selectedDetail.name)}/metadata`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rows,
+        overwrite_genotypes: document.getElementById('overwrite-genotypes').checked,
+      }),
+    });
+    let msg = `Metadata entered for ${rows.length} channels`;
+    let cls = 'result-success';
+    if (resp.warnings && resp.warnings.length) {
+      msg += '\n\nWarnings:\n' + resp.warnings.map(w => '⚠ ' + w).join('\n');
+      cls = 'result-warning';
+    }
+    resultDiv.innerHTML = `<div class="result-box ${cls}">${msg}</div>`;
+    loadMetadataTable(selectedDetail.name);
+  } catch (e) {
+    resultDiv.innerHTML = `<div class="result-box result-error">${e.message}</div>`;
+  }
+}
+
+/* ── Panel resizer ──────────────────────────────────────────────── */
+
+(function initResizer() {
+  const resizer = document.getElementById('resizer');
+  const left = document.querySelector('.left-panel');
+  const main = document.querySelector('.main');
+
+  let startX, startW;
+  resizer.addEventListener('mousedown', e => {
+    startX = e.clientX;
+    startW = left.offsetWidth;
+    resizer.classList.add('active');
+    const onMove = e2 => {
+      const dx = e2.clientX - startX;
+      const newW = Math.max(300, Math.min(startW + dx, main.offsetWidth - 300));
+      left.style.flex = `0 0 ${newW}px`;
+    };
+    const onUp = () => {
+      resizer.classList.remove('active');
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+})();
+
+</script>
+</body>
+</html>

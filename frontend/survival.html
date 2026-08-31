@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>YLM Lifespan Plotting Tool</title>
+<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<style>
+  :root {
+    --green: #4eae49;
+    --green-dark: #3d8a39;
+    --bg: #f8f9fa;
+    --border: #dee2e6;
+    --selected: #cce5ff;
+    --text: #212529;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); font-size: 14px; color: var(--text); background: var(--bg); }
+
+  /* Header */
+  .header {
+    background: var(--green); color: white;
+    padding: 12px 20px; font-size: 22px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .header-title { flex: 1; text-align: center; }
+  .header-nav { display: flex; gap: 12px; font-size: 14px; font-weight: 400; }
+  .header-nav a { color: rgba(255,255,255,0.8); text-decoration: none; }
+  .header-nav a:hover { color: white; }
+
+  /* Main layout */
+  .main {
+    display: flex;
+    padding: 8px;
+    gap: 0;
+  }
+  .left-panel, .right-panel { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  .left-panel { flex: 0 0 45%; min-width: 300px; padding-right: 8px; }
+  .right-panel { flex: 1; min-width: 300px; padding-left: 8px; }
+
+  /* Panel resize handle */
+  .panel-resizer {
+    width: 8px; cursor: col-resize; background: var(--border);
+    border-radius: 4px; flex-shrink: 0; transition: background 0.15s;
+    position: relative;
+  }
+  .panel-resizer:hover, .panel-resizer.active { background: var(--green); }
+  .panel-resizer::after {
+    content: '\2807'; position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%); color: #999; font-size: 14px;
+  }
+  .panel-resizer:hover::after, .panel-resizer.active::after { color: white; }
+
+  /* Sections */
+  .section { background: white; border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+  .section-title { font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+
+  /* Radio / toggle buttons */
+  .btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .btn-group button {
+    border: none; background: white; padding: 6px 14px; cursor: pointer;
+    font-size: 13px; border-right: 1px solid var(--border); transition: background 0.15s;
+  }
+  .btn-group button:last-child { border-right: none; }
+  .btn-group button.active { background: var(--green); color: white; }
+  .btn-group button:hover:not(.active) { background: #e9ecef; }
+
+  /* Checkbox button group (multi-select) */
+  .chk-group { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chk-group label {
+    padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px;
+    cursor: pointer; font-size: 12px; user-select: none; transition: background 0.15s;
+  }
+  .chk-group label.active { background: var(--green); color: white; border-color: var(--green); }
+  .chk-group label:hover:not(.active) { background: #e9ecef; }
+  .chk-group input { display: none; }
+
+  /* Tables */
+  .table-container { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+  .table-container.tall { max-height: 500px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { position: sticky; top: 0; z-index: 1; }
+  th {
+    background: #f1f3f5; padding: 6px 8px; text-align: left;
+    border-bottom: 2px solid var(--border); font-weight: 600; white-space: nowrap;
+    cursor: pointer; user-select: none;
+  }
+  th:hover { background: #e2e6ea; }
+  th .sort-arrow { font-size: 10px; margin-left: 3px; color: #999; }
+  th { position: relative; overflow: hidden; }
+  th .col-resizer {
+    position: absolute; right: 0; top: 0; bottom: 0; width: 5px;
+    cursor: col-resize; z-index: 2;
+  }
+  th .col-resizer:hover { background: var(--green); opacity: 0.5; }
+  table { table-layout: fixed; }
+  td, th { overflow: hidden; text-overflow: ellipsis; }
+  td { padding: 5px 8px; border-bottom: 1px solid #eee; }
+  tr.selectable { cursor: pointer; }
+  tr.selectable:hover { background: #f0f7ff; }
+  tr.selected { background: var(--selected) !important; }
+  td a { color: var(--green-dark); text-decoration: none; }
+  td a:hover { text-decoration: underline; }
+  td.editable {
+    cursor: text; min-width: 50px;
+  }
+  td.editable:focus {
+    outline: 2px solid var(--green); outline-offset: -2px; background: white;
+  }
+
+  /* Controls row */
+  .controls-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .controls-row label { font-size: 13px; font-weight: 500; min-width: 100px; display: inline-block; }
+
+  /* Search */
+  .search-box {
+    width: 100%; padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: 4px; font-size: 14px;
+  }
+  .search-box:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 2px rgba(78,174,73,0.2); }
+  .search-category { padding: 6px 10px; font-size: 13px; }
+  .search-status { font-size: 12px; color: #666; margin-top: 4px; min-height: 18px; }
+
+  /* Spinner */
+  .spinner-input {
+    width: 80px; padding: 6px 8px; border: 1px solid var(--border);
+    border-radius: 4px; font-size: 13px; text-align: center;
+  }
+
+  /* Action buttons */
+  .action-btn {
+    padding: 8px 16px; border: none; border-radius: 4px;
+    cursor: pointer; font-size: 13px; font-weight: 500; transition: background 0.15s;
+  }
+  .action-btn.primary { background: var(--green); color: white; }
+  .action-btn.primary:hover { background: var(--green-dark); }
+  .action-btn.secondary { background: #e9ecef; color: var(--text); }
+  .action-btn.secondary:hover { background: #dee2e6; }
+
+  /* Bottom section */
+  .bottom-section {
+    padding: 8px;
+  }
+
+  /* Plot container */
+  #plot-container { width: 100%; min-height: 450px; }
+
+  /* Loading overlay */
+  .loading-overlay {
+    display: none; position: absolute; inset: 0; z-index: 10;
+    background: rgba(255,255,255,0.75);
+    align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+  }
+  .loading-overlay.active { display: flex; }
+  .spinner {
+    width: 28px; height: 28px; border: 3px solid var(--border);
+    border-top-color: var(--green); border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  .loading-overlay .loading-text { font-size: 13px; color: #666; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Containers that host an overlay need relative positioning */
+  .loadable { position: relative; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">Calico Yeast Lifespan Machine Results</div>
+  <nav class="header-nav">
+    <a href="index.html">Home</a>
+    <a href="experiment.html">Experiments</a>
+    <a href="viewer.html">Viewer</a>
+    <a href="summary.html">Summary</a>
+  </nav>
+</div>
+
+<div class="main">
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <!-- Experiment filter -->
+    <div class="section">
+      <div class="section-title">Experiments</div>
+      <div class="controls-row" style="margin-bottom: 8px;">
+        <label>Filter:</label>
+        <div class="btn-group" id="filter-group">
+          <button class="active" data-value="processed">Processed</button>
+          <button data-value="qc_performed">QC Performed</button>
+        </div>
+      </div>
+
+      <!-- Search -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+        <input type="text" class="search-box search-category" id="search-strain" placeholder="Strain name...">
+        <input type="text" class="search-box search-category" id="search-genotype" placeholder="Genotype...">
+        <input type="text" class="search-box search-category" id="search-media" placeholder="Media...">
+        <input type="text" class="search-box search-category" id="search-experiment" placeholder="Experiment...">
+      </div>
+      <div class="search-status" id="search-status"></div>
+
+      <!-- Experiment table -->
+      <div class="table-container loadable" id="experiment-table-container">
+        <div class="loading-overlay" id="experiment-loading"><div class="spinner"></div><div class="loading-text">Loading experiments...</div></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Experiment Name</th>
+              <th>Collected On</th>
+              <th>Contact</th>
+            </tr>
+          </thead>
+          <tbody id="experiment-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Sample controls -->
+    <div class="section">
+      <div class="section-title">Select Data to Plot</div>
+      <div class="controls-row" style="margin-bottom: 8px;">
+        <label>Score:</label>
+        <input type="number" class="spinner-input" id="score-threshold" value="0.5" min="0.2" max="1" step="0.05">
+        <label>Versions:</label>
+        <div class="btn-group" id="version-group">
+          <button class="active" data-value="all">All</button>
+          <button data-value="latest">Latest</button>
+          <button data-value="first">First</button>
+        </div>
+        <button class="action-btn secondary" id="number-order-btn">Order as Sorted</button>
+        <button class="action-btn secondary" id="apply-order-btn">Apply Group</button>
+        <button class="action-btn secondary" id="reset-order-btn">Reset Group</button>
+      </div>
+
+      <!-- Sample table -->
+      <div class="table-container tall loadable" id="sample-table-container">
+        <div class="loading-overlay" id="sample-loading"><div class="spinner"></div><div class="loading-text">Loading samples...</div></div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:50px">Group</th>
+              <th>Experiment</th>
+              <th style="width:60px">Channel</th>
+              <th>Strain</th>
+              <th>Genotype</th>
+              <th>Media</th>
+              <th style="width:50px">Proc.V</th>
+              <th style="width:50px">CV.V</th>
+            </tr>
+          </thead>
+          <tbody id="sample-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel resizer -->
+  <div class="panel-resizer" id="panel-resizer"></div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="section">
+      <!-- Plot controls -->
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;">
+        <div class="controls-row">
+          <label>Plot Type:</label>
+          <div class="btn-group" id="plot-type-group">
+            <button class="active" data-value="km">KM Estimate</button>
+            <button data-value="hazard">Hazard</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <label>Metric:</label>
+          <div class="btn-group" id="metric-group">
+            <button class="active" data-value="bud_cnt">Divisions (RLS)</button>
+            <button data-value="tls">Time (TLS)</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <label>Event Type:</label>
+          <div class="btn-group" id="event-type-group">
+            <button class="active" data-value="Death">Death</button>
+            <button data-value="Washout">Washout</button>
+            <button data-value="Elongated Death">Elongated</button>
+            <button data-value="Round Death">Round</button>
+            <button data-value="Unknown Death">Unknown</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <label>Non-events:</label>
+          <div class="btn-group" id="nonevent-group">
+            <button class="active" data-value="censored">Censored</button>
+            <button data-value="as_event">As Event</button>
+            <button data-value="excluded">Excluded</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <label>Split By:</label>
+          <div class="chk-group" id="split-by-group">
+            <label class="active"><input type="checkbox" value="strain" checked>Strain</label>
+            <label><input type="checkbox" value="genotype">Genotype</label>
+            <label><input type="checkbox" value="media">Media</label>
+            <label><input type="checkbox" value="channel">Channel</label>
+            <label><input type="checkbox" value="experiment">Experiment</label>
+            <label><input type="checkbox" value="order">Group</label>
+            <label><input type="checkbox" value="position">Position</label>
+            <label><input type="checkbox" value="version">Version</label>
+            <label><input type="checkbox" value="cv_version">CV Version</label>
+          </div>
+        </div>
+        <div class="controls-row">
+          <label>Legend:</label>
+          <div class="btn-group" id="legend-group">
+            <button class="active" data-value="show">Show</button>
+            <button data-value="hide">Hide</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Plot -->
+      <div class="loadable" style="min-height: 450px;">
+        <div id="plot-container"></div>
+        <div class="loading-overlay" id="plot-loading"><div class="spinner"></div><div class="loading-text">Computing curves...</div></div>
+      </div>
+
+      <!-- Actions -->
+      <div class="controls-row" style="margin-top: 12px;">
+        <button class="action-btn primary" id="download-btn">Download Lifespan Observations</button>
+        <button class="action-btn primary" id="send-stats-btn">Send to Statistics Tool</button>
+        <button class="action-btn primary" id="download-curves-btn">Download Curve Data</button>
+        <button class="action-btn secondary" id="share-link-btn">Copy Shareable Link</button>
+      </div>
+
+      <!-- Plot dimensions -->
+      <div class="controls-row" style="margin-top: 8px;">
+        <label>Width:</label>
+        <input type="number" class="spinner-input" id="plot-width" min="300" max="3000" step="50">
+        <label>Height:</label>
+        <input type="number" class="spinner-input" id="plot-height" min="300" max="3000" step="50">
+      </div>
+
+      <!-- Curve color table -->
+      <div class="table-container" id="curve-table-container" style="margin-top: 12px; max-height: 200px;">
+        <table>
+          <thead>
+            <tr><th style="width:50px">Color</th><th>Curve</th><th>Label</th><th style="width:50px">n</th></tr>
+          </thead>
+          <tbody id="curve-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM: Observations table -->
+<div class="bottom-section">
+  <div class="section">
+    <div class="section-title">Random Sample of Observations Used in Plot</div>
+    <div class="table-container tall" id="obs-table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Catcher ID</th>
+            <th>Version</th>
+            <th>Experiment</th>
+            <th>Strain</th>
+            <th>Media</th>
+            <th>CV Version</th>
+            <th>Bud Count</th>
+            <th>TLS (hrs)</th>
+            <th>Frame Start</th>
+            <th>Frame Stop</th>
+            <th>Event Type</th>
+            <th>Death</th>
+            <th>Washout</th>
+            <th>Round</th>
+            <th>Elongated</th>
+            <th>Z</th>
+          </tr>
+        </thead>
+        <tbody id="obs-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Configuration
+// ============================================================
+const API_BASE = (() => {
+  const param = new URLSearchParams(location.search).get('api');
+  if (param) { localStorage.setItem('ylm_api', param); return param; }
+  const stored = localStorage.getItem('ylm_api');
+  if (stored) return stored;
+  // Local dev: separate static server (8010) → API (8006).
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    return `${location.protocol}//${location.hostname}:8006`;
+  }
+  // Cloud: FastAPI serves this page; Ingress routes /api/* same-origin.
+  return '';
+})();
+const COLORS = [
+  '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+  '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'
+];
+
+// ============================================================
+// Application State
+// ============================================================
+const state = {
+  filterOn: 'processed',
+  versionView: 'all',
+  scoreThreshold: 0.5,
+  metric: 'bud_cnt',
+  plotType: 'km',
+  eventType: 'Death',
+  noneventHandling: 'censored',
+  splitBy: ['strain'],
+  legendVisible: true,
+
+  experiments: [],          // full list from API
+  selectedExpIndices: [],   // indices into experiments[]
+  samples: [],              // full list of samples for selected experiments
+  selectedSampleIndices: [], // indices into samples[]
+  observations: [],         // raw observations for download/display
+  lastCurveData: null,      // last curve response for CSV export
+
+  _suppressSampleFetch: false,
+};
+
+// ============================================================
+// DOM References
+// ============================================================
+const dom = {
+  experimentTbody: document.getElementById('experiment-tbody'),
+  sampleTbody: document.getElementById('sample-tbody'),
+  obsTbody: document.getElementById('obs-tbody'),
+  searchStrain: document.getElementById('search-strain'),
+  searchGenotype: document.getElementById('search-genotype'),
+  searchMedia: document.getElementById('search-media'),
+  searchExperiment: document.getElementById('search-experiment'),
+  searchStatus: document.getElementById('search-status'),
+  scoreThreshold: document.getElementById('score-threshold'),
+  plotContainer: document.getElementById('plot-container'),
+  downloadBtn: document.getElementById('download-btn'),
+  sendStatsBtn: document.getElementById('send-stats-btn'),
+  downloadCurvesBtn: document.getElementById('download-curves-btn'),
+  shareLinkBtn: document.getElementById('share-link-btn'),
+  resetOrderBtn: document.getElementById('reset-order-btn'),
+  curveTbody: document.getElementById('curve-tbody'),
+  plotWidth: document.getElementById('plot-width'),
+  plotHeight: document.getElementById('plot-height'),
+  // Loading overlays
+  plotLoading: document.getElementById('plot-loading'),
+  sampleLoading: document.getElementById('sample-loading'),
+  experimentLoading: document.getElementById('experiment-loading'),
+};
+
+function showLoading(el, text) {
+  if (text) { const t = el.querySelector('.loading-text'); if (t) t.textContent = text; }
+  el.classList.add('active');
+}
+function hideLoading(el) { el.classList.remove('active'); }
+
+// ============================================================
+// API Helpers
+// ============================================================
+async function apiFetch(path, options = {}) {
+  const url = `${API_BASE}${path}`;
+  try {
+    const resp = await fetch(url, options);
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`${resp.status}: ${text}`);
+    }
+    return await resp.json();
+  } catch (err) {
+    console.error(`API error: ${url}`, err);
+    throw err;
+  }
+}
+
+// ============================================================
+// Button Group Helpers
+// ============================================================
+function initBtnGroup(groupId, stateKey, onChange) {
+  const group = document.getElementById(groupId);
+  group.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      group.querySelector('.active')?.classList.remove('active');
+      btn.classList.add('active');
+      state[stateKey] = btn.dataset.value;
+      if (onChange) onChange(btn.dataset.value);
+    });
+  });
+}
+
+function setBtnGroupValue(groupId, value) {
+  const group = document.getElementById(groupId);
+  group.querySelector('.active')?.classList.remove('active');
+  const btn = group.querySelector(`[data-value="${value}"]`);
+  if (btn) btn.classList.add('active');
+}
+
+function initSplitByGroup() {
+  const group = document.getElementById('split-by-group');
+  group.querySelectorAll('label').forEach(label => {
+    const cb = label.querySelector('input');
+    label.addEventListener('click', (e) => {
+      e.preventDefault();
+      cb.checked = !cb.checked;
+      label.classList.toggle('active', cb.checked);
+      state.splitBy = Array.from(group.querySelectorAll('input:checked')).map(i => i.value);
+      onPlotSettingsChanged();
+    });
+  });
+}
+
+function setSplitByValues(values) {
+  const group = document.getElementById('split-by-group');
+  group.querySelectorAll('label').forEach(label => {
+    const cb = label.querySelector('input');
+    const checked = values.includes(cb.value);
+    cb.checked = checked;
+    label.classList.toggle('active', checked);
+  });
+  state.splitBy = values;
+}
+
+// ============================================================
+// Experiment Table
+// ============================================================
+async function loadExperiments() {
+  showLoading(dom.experimentLoading);
+  try {
+    const data = await apiFetch(`/api/experiments?filter_on=${state.filterOn}`);
+    state.experiments = data;
+    state.selectedExpIndices = [];
+    renderExperimentTable();
+  } finally {
+    hideLoading(dom.experimentLoading);
+  }
+}
+
+function renderExperimentTable() {
+  const tbody = dom.experimentTbody;
+  tbody.innerHTML = '';
+  state.experiments.forEach((exp, idx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'selectable';
+    tr.dataset.idx = idx;
+    if (state.selectedExpIndices.includes(idx)) tr.classList.add('selected');
+    tr.innerHTML = `
+      <td><a href="summary.html?experiment_name=${encodeURIComponent(exp.name)}" target="_blank">${escHtml(exp.name)}</a></td>
+      <td>${escHtml(exp.scope_name || '')}</td>
+      <td>${escHtml(exp.owner_email || '')}</td>
+    `;
+    tr.addEventListener('click', (e) => {
+      if (e.target.tagName === 'A') return;
+      handleExperimentRowClick(idx, e, dom.experimentTbody);
+    });
+    tbody.appendChild(tr);
+  });
+  reSortTable['experiment-table-container']?.();
+}
+
+function handleExperimentRowClick(idx, e, tbody) {
+  if (e.metaKey || e.ctrlKey) {
+    const pos = state.selectedExpIndices.indexOf(idx);
+    if (pos >= 0) state.selectedExpIndices.splice(pos, 1);
+    else state.selectedExpIndices.push(idx);
+  } else if (e.shiftKey && state.selectedExpIndices.length > 0) {
+    // Range select based on visible DOM order
+    const visibleIndices = Array.from(tbody.querySelectorAll('tr')).map(r => parseInt(r.dataset.idx));
+    const lastSelected = state.selectedExpIndices[state.selectedExpIndices.length - 1];
+    const fromPos = visibleIndices.indexOf(lastSelected);
+    const toPos = visibleIndices.indexOf(idx);
+    if (fromPos >= 0 && toPos >= 0) {
+      const lo = Math.min(fromPos, toPos);
+      const hi = Math.max(fromPos, toPos);
+      for (let i = lo; i <= hi; i++) {
+        if (!state.selectedExpIndices.includes(visibleIndices[i])) state.selectedExpIndices.push(visibleIndices[i]);
+      }
+    }
+  } else {
+    state.selectedExpIndices = [idx];
+  }
+  renderExperimentTable();
+  loadSamples();
+}
+
+// ============================================================
+// Sample Table
+// ============================================================
+async function loadSamples() {
+  if (state.selectedExpIndices.length === 0) {
+    state.samples = [];
+    state.selectedSampleIndices = [];
+    renderSampleTable();
+    return;
+  }
+  showLoading(dom.sampleLoading);
+  try {
+    const names = state.selectedExpIndices.map(i => state.experiments[i].name);
+    const params = names.map(n => `name=${encodeURIComponent(n)}`).join('&');
+    const data = await apiFetch(`/api/experiments/samples?${params}&version_view=${state.versionView}`);
+    state.samples = data.map(s => ({ ...s, order: 99 }));
+    state.selectedSampleIndices = [];
+    renderSampleTable();
+  } finally {
+    hideLoading(dom.sampleLoading);
+  }
+}
+
+function renderSampleTable() {
+  const tbody = dom.sampleTbody;
+  tbody.innerHTML = '';
+  state.samples.forEach((s, idx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'selectable';
+    tr.dataset.idx = idx;
+    if (state.selectedSampleIndices.includes(idx)) tr.classList.add('selected');
+    tr.innerHTML = `
+      <td class="editable" contenteditable="true" data-idx="${idx}">${s.order}</td>
+      <td>${escHtml(s.experiment_name)}</td>
+      <td>${s.channel_number}</td>
+      <td>${escHtml(s.strain_name || '')}</td>
+      <td>${escHtml(s.genotype || '')}</td>
+      <td>${escHtml(s.media || '')}</td>
+      <td>${s.processor_version ?? ''}</td>
+      <td>${s.cv_version ?? ''}</td>
+    `;
+    // Click to select (but not on editable cell)
+    tr.addEventListener('click', (e) => {
+      if (e.target.classList.contains('editable')) return;
+      handleSampleRowClick(idx, e, dom.sampleTbody);
+    });
+    // Handle order edit
+    const orderCell = tr.querySelector('.editable');
+    orderCell.addEventListener('blur', (e) => {
+      const val = parseInt(e.target.textContent);
+      state.samples[idx].order = isNaN(val) ? 99 : val;
+    });
+    orderCell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    });
+    tbody.appendChild(tr);
+  });
+  reSortTable['sample-table-container']?.();
+}
+
+function handleSampleRowClick(idx, e, tbody) {
+  if (e.metaKey || e.ctrlKey) {
+    const pos = state.selectedSampleIndices.indexOf(idx);
+    if (pos >= 0) state.selectedSampleIndices.splice(pos, 1);
+    else state.selectedSampleIndices.push(idx);
+  } else if (e.shiftKey && state.selectedSampleIndices.length > 0) {
+    const visibleIndices = Array.from(tbody.querySelectorAll('tr')).map(r => parseInt(r.dataset.idx));
+    const lastSelected = state.selectedSampleIndices[state.selectedSampleIndices.length - 1];
+    const fromPos = visibleIndices.indexOf(lastSelected);
+    const toPos = visibleIndices.indexOf(idx);
+    if (fromPos >= 0 && toPos >= 0) {
+      const lo = Math.min(fromPos, toPos);
+      const hi = Math.max(fromPos, toPos);
+      for (let i = lo; i <= hi; i++) {
+        if (!state.selectedSampleIndices.includes(visibleIndices[i])) state.selectedSampleIndices.push(visibleIndices[i]);
+      }
+    }
+  } else {
+    state.selectedSampleIndices = [idx];
+  }
+  renderSampleTable();
+  requestCurves();
+}
+
+// ============================================================
+// Search
+// ============================================================
+let searchTimeout = null;
+let searchGeneration = 0;  // incremented on each search; stale ops check this and bail
+function onSearchInput() {
+  clearTimeout(searchTimeout);
+  const hasInput = [dom.searchStrain, dom.searchGenotype, dom.searchMedia, dom.searchExperiment]
+    .some(el => el.value.trim());
+  if (!hasInput) {
+    searchGeneration++;
+    dom.searchStatus.textContent = '';
+    return;
+  }
+  searchTimeout = setTimeout(() => doSearch(), 300);
+}
+dom.searchStrain.addEventListener('input', onSearchInput);
+dom.searchGenotype.addEventListener('input', onSearchInput);
+dom.searchMedia.addEventListener('input', onSearchInput);
+dom.searchExperiment.addEventListener('input', onSearchInput);
+
+async function doSearch() {
+  const gen = ++searchGeneration;
+  const stale = () => gen !== searchGeneration;
+
+  const expFilter = dom.searchExperiment.value.trim().toLowerCase();
+  const hasBackendSearch = [dom.searchStrain, dom.searchGenotype, dom.searchMedia]
+    .some(el => el.value.trim());
+
+  // Experiment name search: frontend-only filter
+  if (expFilter && !hasBackendSearch) {
+    state.selectedExpIndices = [];
+    state.experiments.forEach((exp, idx) => {
+      if (exp.name.toLowerCase().includes(expFilter)) state.selectedExpIndices.push(idx);
+    });
+    renderExperimentTable();
+    if (state.selectedExpIndices.length === 0) {
+      dom.searchStatus.textContent = 'No matching experiments';
+      state.samples = [];
+      state.selectedSampleIndices = [];
+      renderSampleTable();
+      return;
+    }
+    await loadSamples();
+    if (stale()) return;
+    state.selectedSampleIndices = state.samples.map((_, i) => i);
+    renderSampleTable();
+    dom.searchStatus.textContent = `${state.selectedSampleIndices.length} channels from ${state.selectedExpIndices.length} experiments`;
+    if (state.selectedSampleIndices.length > 0) await requestCurves();
+    return;
+  }
+
+  const params = new URLSearchParams();
+  if (dom.searchStrain.value.trim()) params.set('strain', dom.searchStrain.value.trim());
+  if (dom.searchGenotype.value.trim()) params.set('genotype', dom.searchGenotype.value.trim());
+  if (dom.searchMedia.value.trim()) params.set('media', dom.searchMedia.value.trim());
+  params.set('version_view', state.versionView);
+  params.set('max_channels', '100');
+
+  dom.searchStatus.textContent = 'Searching...';
+  showLoading(dom.experimentLoading, 'Searching...');
+  try {
+    const data = await apiFetch(`/api/search?${params.toString()}`);
+    if (stale()) return;
+
+    // Select matching experiments (further filtered by experiment name if provided)
+    let matchExpNames = new Set(data.experiments);
+    if (expFilter) {
+      matchExpNames = new Set([...matchExpNames].filter(n => n.toLowerCase().includes(expFilter)));
+    }
+    state.selectedExpIndices = [];
+    state.experiments.forEach((exp, idx) => {
+      if (matchExpNames.has(exp.name)) state.selectedExpIndices.push(idx);
+    });
+    renderExperimentTable();
+
+    if (data.channels.length === 0 && data.experiments.length === 0) {
+      dom.searchStatus.textContent = 'No matches';
+      state.samples = [];
+      state.selectedSampleIndices = [];
+      renderSampleTable();
+      return;
+    }
+
+    if (data.channels.length === 0 && data.experiments.length > 0) {
+      dom.searchStatus.textContent = `${data.experiments.length} experiments matched (too many channels to select — refine your search)`;
+      state.samples = [];
+      state.selectedSampleIndices = [];
+      renderSampleTable();
+      return;
+    }
+
+    // Load all samples for matched experiments
+    await loadSamples();
+    if (stale()) return;
+
+    // Build set of matching channel keys from the search response
+    const matchKeys = new Set(data.channels.map(c =>
+      `${c.experiment_name}_${c.channel_number}_${c.processor_version}_${c.cv_version}`
+    ));
+
+    // Only select rows that match — non-matching rows stay visible but unselected
+    state.selectedSampleIndices = [];
+    state.samples.forEach((s, idx) => {
+      const key = `${s.experiment_name}_${s.channel_number}_${s.processor_version}_${s.cv_version}`;
+      if (matchKeys.has(key)) state.selectedSampleIndices.push(idx);
+    });
+    renderSampleTable();
+
+    dom.searchStatus.textContent = `${state.selectedSampleIndices.length} of ${state.samples.length} channels selected`;
+
+    if (state.selectedSampleIndices.length > 0) {
+      await requestCurves();
+    }
+  } catch (err) {
+    if (!stale()) dom.searchStatus.textContent = 'Search error';
+  } finally {
+    hideLoading(dom.experimentLoading);
+  }
+}
+
+// ============================================================
+// Curve Requests & Plotting
+// ============================================================
+function getSelectedChannels() {
+  return state.selectedSampleIndices.map(idx => {
+    const s = state.samples[idx];
+    const ch = {
+      experiment_name: s.experiment_name,
+      channel_number: s.channel_number,
+      processor_version: s.processor_version,
+      cv_version: s.cv_version,
+    };
+    if (s.order != null && s.order !== 99) ch.order = s.order;
+    return ch;
+  });
+}
+
+async function requestCurves() {
+  const channels = getSelectedChannels();
+  if (channels.length === 0) {
+    clearPlot();
+    return;
+  }
+
+  const body = {
+    channels,
+    metric: state.metric,
+    split_by: state.splitBy,
+    plot_type: state.plotType,
+    event_type: state.eventType,
+    nonevent_handling: state.noneventHandling,
+    score_threshold: state.scoreThreshold,
+  };
+
+  showLoading(dom.plotLoading, 'Computing curves...');
+  try {
+    const data = await apiFetch('/api/lifespan/curves', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    renderPlot(data);
+    updateShareableLink();
+    // Also load observations for the table
+    loadObservations(channels);
+  } catch (err) {
+    console.error('Curve request failed:', err);
+  } finally {
+    hideLoading(dom.plotLoading);
+  }
+}
+
+function renderPlot(data) {
+  state.lastCurveData = data;
+  const { curves, metric, plot_type } = data;
+  const traces = [];
+
+  curves.forEach((curve, i) => {
+    const color = COLORS[i % COLORS.length];
+    const group = `curve-${i}`;
+    // Main line
+    traces.push({
+      x: curve.x,
+      y: curve.y,
+      name: wrapLegend(`${i + 1}) ${curve.name} (n=${curve.n})`),
+      legendgroup: group,
+      line: { color, shape: plot_type === 'km' ? 'hv' : 'linear', width: 2 },
+      type: 'scatter',
+      mode: 'lines',
+      hovertemplate: plot_type === 'km'
+        ? `<b>${i + 1})</b> ` + (metric === 'bud_cnt' ? 'Age: %{x} div' : 'Age: %{x:.1f} hrs') + '<extra></extra>'
+        : `<b>${i + 1})</b> Hazard: %{y:.3f}<extra></extra>`,
+    });
+    // CI band
+    traces.push({
+      x: [...curve.x, ...curve.x.slice().reverse()],
+      y: [...curve.ci_upper, ...curve.ci_lower.slice().reverse()],
+      fill: 'toself',
+      fillcolor: color + '30',
+      line: { width: 0 },
+      legendgroup: group,
+      showlegend: false,
+      type: 'scatter',
+      hoverinfo: 'skip',
+    });
+  });
+
+  const layout = {
+    xaxis: {
+      title: metric === 'bud_cnt' ? 'RLS (Divisions)' : 'TLS (Hours)',
+      range: [0, metric === 'bud_cnt' ? 60 : 100],
+      tickfont: { size: 16 },
+      titlefont: { size: 18 },
+    },
+    yaxis: {
+      title: plot_type === 'km' ? 'KM Estimate' : 'Hazard Estimate',
+      range: [0, plot_type === 'km' ? 1.02 : 0.3],
+      tickfont: { size: 16 },
+      titlefont: { size: 18 },
+    },
+    showlegend: state.legendVisible,
+    legend: {
+      x: 1, y: 1, xanchor: 'right',
+      bgcolor: 'rgba(255,255,255,0.8)',
+      font: { size: 15 },
+    },
+    margin: { t: 30, r: 30, b: 60, l: 70 },
+    hovermode: plot_type === 'km' ? 'y unified' : 'x unified',
+  };
+
+  Plotly.newPlot(dom.plotContainer, traces, layout, {
+    responsive: true,
+    modeBarButtonsToRemove: ['toImage'],
+    modeBarButtonsToAdd: [
+      {
+        name: 'Download SVG',
+        icon: Plotly.Icons.camera,
+        click: gd => Plotly.downloadImage(gd, { format: 'svg', filename: 'lifespan_plot' }),
+      },
+      {
+        name: 'Download PNG',
+        icon: Plotly.Icons.camera,
+        click: gd => Plotly.downloadImage(gd, {
+          format: 'png',
+          width: gd.clientWidth,
+          height: gd.clientHeight,
+          filename: 'lifespan_plot'
+        }),
+      },
+    ],
+  });
+  renderCurveTable(curves);
+}
+
+// Track custom labels and colors: keyed by curve.name, stores {label, n, color}
+const curveOverrides = {};
+
+function renderCurveTable(curves) {
+  const tbody = dom.curveTbody;
+  tbody.innerHTML = '';
+  curves.forEach((curve, i) => {
+    const traceIdx = i * 2;
+    const bandIdx = traceIdx + 1;
+    const defaultLabel = `${i + 1}) ${curve.name} (n=${curve.n})`;
+
+    // Preserve custom label/color if the group data hasn't changed (same name and n)
+    const saved = curveOverrides[curve.name];
+    const hasOverride = saved && saved.n === curve.n;
+    const color = hasOverride && saved.color ? saved.color : COLORS[i % COLORS.length];
+    const label = hasOverride && saved.label ? saved.label : defaultLabel;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="width:40px"><input type="color" value="${color}"></td>
+      <td>${i + 1}) ${escHtml(curve.name)}</td>
+      <td class="editable" contenteditable="true">${escHtml(label)}</td>
+      <td>${curve.n}</td>
+    `;
+
+    // Apply saved overrides to the plot traces
+    if (hasOverride) {
+      if (saved.color) {
+        Plotly.restyle(dom.plotContainer, { 'line.color': saved.color }, [traceIdx]);
+        Plotly.restyle(dom.plotContainer, { fillcolor: saved.color + '30' }, [bandIdx]);
+      }
+      if (saved.label) {
+        Plotly.restyle(dom.plotContainer, { name: wrapLegend(saved.label) }, [traceIdx]);
+      }
+    }
+
+    const picker = tr.querySelector('input[type="color"]');
+    picker.addEventListener('input', (e) => {
+      const c = e.target.value;
+      Plotly.restyle(dom.plotContainer, { 'line.color': c }, [traceIdx]);
+      Plotly.restyle(dom.plotContainer, { fillcolor: c + '30' }, [bandIdx]);
+      // Save color override
+      if (!curveOverrides[curve.name]) curveOverrides[curve.name] = { n: curve.n };
+      curveOverrides[curve.name].color = c;
+    });
+
+    const labelCell = tr.querySelector('.editable');
+    function updateLegend() {
+      const newLabel = labelCell.textContent.trim() || defaultLabel;
+      Plotly.restyle(dom.plotContainer, { name: wrapLegend(newLabel) }, [traceIdx]);
+      // Save label override
+      if (!curveOverrides[curve.name]) curveOverrides[curve.name] = { n: curve.n };
+      curveOverrides[curve.name].label = newLabel;
+      curveOverrides[curve.name].n = curve.n;
+    }
+    labelCell.addEventListener('blur', updateLegend);
+    labelCell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); labelCell.blur(); }
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function clearPlot() {
+  Plotly.purge(dom.plotContainer);
+  dom.obsTbody.innerHTML = '';
+  dom.curveTbody.innerHTML = '';
+}
+
+// ============================================================
+// Observations Table
+// ============================================================
+async function loadObservations(channels) {
+  try {
+    const data = await apiFetch('/api/lifespan/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channels,
+        score_threshold: state.scoreThreshold,
+      }),
+    });
+    state.observations = data.observations;
+    renderObservationsTable(data.observations);
+  } catch (err) {
+    console.error('Failed to load observations:', err);
+  }
+}
+
+function renderObservationsTable(observations) {
+  const tbody = dom.obsTbody;
+  tbody.innerHTML = '';
+
+  // Show random sample of up to 1000
+  let display = observations;
+  if (display.length > 1000) {
+    display = shuffle([...observations]).slice(0, 1000);
+  }
+
+  display.forEach(obs => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${obs.id ?? ''}</td>
+      <td><a href="viewer.html?catcher_id=${obs.catcher_id}" target="_blank">${obs.catcher_id}</a></td>
+      <td>${obs.version ?? ''}</td>
+      <td>${escHtml(obs.experiment || '')}</td>
+      <td>${escHtml(obs.strain || '')}</td>
+      <td>${escHtml(obs.media || '')}</td>
+      <td>${obs.cv_version ?? ''}</td>
+      <td>${obs.bud_cnt ?? ''}</td>
+      <td>${obs.tls != null ? obs.tls.toFixed(1) : ''}</td>
+      <td>${obs.frame_start ?? ''}</td>
+      <td>${obs.frame_stop ?? ''}</td>
+      <td>${escHtml(obs.event_type || '')}</td>
+      <td>${obs.death_observed ? '✓' : ''}</td>
+      <td>${obs.washout_observed ? '✓' : ''}</td>
+      <td>${obs.round_death_observed ? '✓' : ''}</td>
+      <td>${obs.elongated_death_observed ? '✓' : ''}</td>
+      <td>${obs.z ?? ''}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  reSortTable['obs-table-container']?.();
+}
+
+// ============================================================
+// CSV Download
+// ============================================================
+const OBSERVATION_EXPORT_COLUMNS = [
+  'id', 'catcher_id', 'version', 'experiment', 'strain', 'genotype', 'media',
+  'cv_version', 'bud_cnt', 'tls', 'frame_start', 'frame_stop',
+  'event_type', 'mode_of_death_prediction', 'score', 'channel',
+  'culture_id', 'z', 'position',
+  'death_observed', 'washout_observed', 'round_death_observed', 'elongated_death_observed'
+];
+
+dom.downloadBtn.addEventListener('click', () => {
+  if (state.observations.length === 0) return;
+  const obs = state.observations;
+  const lines = [OBSERVATION_EXPORT_COLUMNS.join('\t')];
+  obs.forEach(o => {
+    lines.push(OBSERVATION_EXPORT_COLUMNS.map(h => o[h] ?? '').join('\t'));
+  });
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/tab-separated-values' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lifespan_predictions.tsv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// ============================================================
+// Handoff to Statistics Tool
+// ============================================================
+// Stash observations in localStorage under a UUID key (same-origin, ~5MB
+// quota — fine for tens of thousands of rows; URL params would cap out near
+// 8KB). The receiver reads the key on load and deletes it.
+dom.sendStatsBtn.addEventListener('click', () => {
+  if (!state.observations || state.observations.length === 0) {
+    alert('No observations loaded yet. Generate a plot first, then try again.');
+    return;
+  }
+  // crypto.randomUUID() requires a secure context; this page may be served
+  // over plain http on a LAN hostname. The key only needs to be unique
+  // within localStorage, so a timestamp + Math.random suffix is sufficient.
+  const key = `ylm:survival-handoff:${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const payload = JSON.stringify({
+    records: state.observations,
+    columns: OBSERVATION_EXPORT_COLUMNS,
+  });
+  try {
+    localStorage.setItem(key, payload);
+  } catch (err) {
+    alert(`Could not stash observations for handoff: ${err.message}\n\n` +
+          `Try downloading the TSV and uploading it manually.`);
+    return;
+  }
+  const win = window.open(`survival_statistics.html?from=${encodeURIComponent(key)}`, '_blank');
+  if (!win) {
+    alert('Popup blocked. Allow popups for this page, or copy this URL into a new tab:\n\n' +
+          `${window.location.origin}/survival_statistics.html?from=${encodeURIComponent(key)}`);
+  }
+});
+
+dom.downloadCurvesBtn.addEventListener('click', () => {
+  if (!state.lastCurveData || state.lastCurveData.curves.length === 0) return;
+  const { curves, metric, plot_type } = state.lastCurveData;
+
+  // Build a union of all x values across curves, sorted
+  const xSet = new Set();
+  curves.forEach(c => c.x.forEach(v => xSet.add(v)));
+  const allX = [...xSet].sort((a, b) => a - b);
+
+  // Each curve gets 4 columns: y, ci_lower, ci_upper, at_risk
+  const esc = s => String(s).replace(/,/g, ';');
+  const yLabel = plot_type === 'km' ? 'survival' : 'hazard';
+  const xLabel = metric === 'bud_cnt' ? 'divisions' : 'hours';
+
+  // Build header rows — one group of 4 cols per curve
+  const indexRow = [''];
+  const nRow = ['n'];
+  const typeRow = [xLabel];
+  curves.forEach((c, i) => {
+    indexRow.push(i + 1, '', '', '');
+    nRow.push(c.n, '', '', '');
+    typeRow.push(yLabel, 'ci_lower', 'ci_upper', 'at_risk');
+  });
+
+  // One header row per split_by field, with name fallback
+  const splitKeys = [...new Set(curves.flatMap(c => Object.keys(c.split_values || {})))];
+  const splitRows = [];
+  if (splitKeys.length > 0) {
+    splitKeys.forEach(key => {
+      const row = [key];
+      curves.forEach(c => row.push(esc((c.split_values || {})[key] || ''), '', '', ''));
+      splitRows.push(row);
+    });
+  } else {
+    const row = ['name'];
+    curves.forEach(c => row.push(esc(c.name), '', '', ''));
+    splitRows.push(row);
+  }
+
+  // For each curve, build maps from x -> value for all four fields
+  const curveMaps = curves.map(c => {
+    const y = new Map(), lo = new Map(), hi = new Map(), ar = new Map();
+    c.x.forEach((x, i) => {
+      y.set(x, c.y[i]);
+      lo.set(x, c.ci_lower[i]);
+      hi.set(x, c.ci_upper[i]);
+      if (i < c.at_risk.length) ar.set(x, c.at_risk[i]);
+    });
+    return { y, lo, hi, ar };
+  });
+
+  // Data rows
+  const dataRows = allX.map(x => {
+    const row = [x];
+    curveMaps.forEach(m => {
+      row.push(m.y.has(x) ? m.y.get(x) : '');
+      row.push(m.lo.has(x) ? m.lo.get(x) : '');
+      row.push(m.hi.has(x) ? m.hi.get(x) : '');
+      row.push(m.ar.has(x) ? m.ar.get(x) : '');
+    });
+    return row;
+  });
+
+  const lines = [
+    indexRow.join(','),
+    ...splitRows.map(r => r.join(',')),
+    nRow.join(','),
+    typeRow.join(','),
+    ...dataRows.map(r => r.join(',')),
+  ];
+
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `survival_curves_${plot_type}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// ============================================================
+// Shareable Links
+// ============================================================
+function updateShareableLink() {
+  if (state.selectedSampleIndices.length === 0) {
+    dom.shareLinkBtn.disabled = true;
+    dom.shareLinkBtn.textContent = 'Copy Shareable Link';
+    return;
+  }
+
+  const settings = {
+    m: state.metric === 'bud_cnt' ? 'rls' : 'tls',
+    pt: state.plotType,
+    et: state.eventType,
+    ne: state.noneventHandling,
+    sb: state.splitBy,
+    ef: state.filterOn,
+    sc: state.scoreThreshold,
+    vv: state.versionView,
+    lg: state.legendVisible ? 0 : 1,
+  };
+
+  // Group selected samples by experiment
+  const byExp = {};
+  state.selectedSampleIndices.forEach(idx => {
+    const s = state.samples[idx];
+    if (!byExp[s.experiment_name]) byExp[s.experiment_name] = [];
+    byExp[s.experiment_name].push({
+      c: s.channel_number,
+      o: s.order || 99,
+      pv: s.processor_version,
+      cv: s.cv_version,
+    });
+  });
+
+  settings.d = Object.entries(byExp).map(([exp, items]) => [
+    exp,
+    items.map(i => i.c),
+    items.map(i => i.o),
+    items.map(i => i.pv),
+    items.map(i => i.cv),
+  ]);
+
+  try {
+    const json = JSON.stringify(settings);
+    const compressed = pako.deflate(new TextEncoder().encode(json));
+    const b64 = btoa(String.fromCharCode(...compressed))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    const url = `${location.origin}${location.pathname}?state=${b64}`;
+
+    // Update button and set up click handler to copy to clipboard
+    dom.shareLinkBtn.disabled = false;
+    dom.shareLinkBtn.textContent = 'Copy Shareable Link';
+    dom.shareLinkBtn.onclick = async () => {
+      try {
+        // Try modern clipboard API first
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          // Fallback for older browsers or non-HTTPS contexts
+          const textarea = document.createElement('textarea');
+          textarea.value = url;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textarea);
+        }
+        const originalText = dom.shareLinkBtn.textContent;
+        dom.shareLinkBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          dom.shareLinkBtn.textContent = originalText;
+        }, 2000);
+      } catch (err) {
+        console.error('Failed to copy to clipboard:', err);
+        // Show the URL in a prompt so user can copy manually
+        prompt('Copy this link:', url);
+      }
+    };
+
+    history.replaceState(null, '', url);
+  } catch (err) {
+    console.error('Failed to generate shareable link:', err);
+  }
+}
+
+async function restoreFromURL() {
+  const params = new URLSearchParams(location.search);
+  const encoded = params.get('state');
+  if (!encoded) return false;
+
+  try {
+    // Decode base64url
+    const b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const json = new TextDecoder().decode(pako.inflate(bytes));
+    const s = JSON.parse(json);
+
+    // Restore settings
+    if (s.m) {
+      state.metric = s.m === 'tls' ? 'tls' : 'bud_cnt';
+      setBtnGroupValue('metric-group', state.metric);
+    }
+    if (s.pt) { state.plotType = s.pt; setBtnGroupValue('plot-type-group', s.pt); }
+    if (s.et) { state.eventType = s.et; setBtnGroupValue('event-type-group', s.et); }
+    if (s.ne) { state.noneventHandling = s.ne; setBtnGroupValue('nonevent-group', s.ne); }
+    if (s.sb) { setSplitByValues(s.sb); }
+    if (s.ef) { state.filterOn = s.ef; setBtnGroupValue('filter-group', s.ef); }
+    if (s.sc != null) {
+      state.scoreThreshold = parseFloat(s.sc);
+      dom.scoreThreshold.value = state.scoreThreshold;
+    }
+    if (s.vv) { state.versionView = s.vv; setBtnGroupValue('version-group', s.vv); }
+    if (s.lg != null) {
+      state.legendVisible = parseInt(s.lg) === 0;
+      setBtnGroupValue('legend-group', state.legendVisible ? 'show' : 'hide');
+    }
+
+    // Load experiments first
+    await loadExperiments();
+
+    if (s.d && s.d.length > 0) {
+      // Select experiments
+      const expNames = new Set(s.d.map(entry => entry[0]));
+      state.selectedExpIndices = [];
+      state.experiments.forEach((exp, idx) => {
+        if (expNames.has(exp.name)) state.selectedExpIndices.push(idx);
+      });
+      renderExperimentTable();
+
+      // Load samples
+      await loadSamples();
+
+      // Match and select samples, restore orders
+      const targets = [];
+      s.d.forEach(entry => {
+        const [exp, channels, orders, pvs, cvs] = entry;
+        channels.forEach((c, i) => {
+          targets.push({
+            experiment_name: exp,
+            channel_number: c,
+            order: orders?.[i] ?? 99,
+            processor_version: pvs?.[i] ?? null,
+            cv_version: cvs?.[i] ?? null,
+          });
+        });
+      });
+
+      state.selectedSampleIndices = [];
+      targets.forEach(t => {
+        const idx = state.samples.findIndex(s =>
+          s.experiment_name === t.experiment_name &&
+          s.channel_number === t.channel_number &&
+          s.processor_version === t.processor_version &&
+          s.cv_version === t.cv_version
+        );
+        if (idx >= 0) {
+          state.selectedSampleIndices.push(idx);
+          state.samples[idx].order = t.order;
+        }
+      });
+      renderSampleTable();
+
+      if (state.selectedSampleIndices.length > 0) {
+        await requestCurves();
+      }
+    }
+
+    return true;
+  } catch (err) {
+    console.error('Failed to restore state from URL:', err);
+    return false;
+  }
+}
+
+// ============================================================
+// Plot Settings Change Handler
+// ============================================================
+function onPlotSettingsChanged() {
+  if (state.selectedSampleIndices.length > 0) {
+    requestCurves();
+  }
+}
+
+// ============================================================
+// Utilities
+// ============================================================
+function escHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function wrapLegend(text, maxLen = 40) {
+  if (text.length <= maxLen) return text;
+  const lines = [];
+  for (let i = 0; i < text.length; i += maxLen) {
+    lines.push(text.slice(i, i + maxLen));
+  }
+  return lines.join('<br>');
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Make all columns in a table sortable by clicking the header.
+// Returns a reSort() function to re-apply current sort after re-rendering rows.
+function makeSortable(table) {
+  const thead = table.querySelector('thead');
+  const tbody = table.querySelector('tbody');
+  if (!thead || !tbody) return () => {};
+  let sortCol = -1;
+  let sortAsc = true;
+
+  function applySort() {
+    if (sortCol < 0) return;
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.sort((a, b) => {
+      const aCell = a.children[sortCol];
+      const bCell = b.children[sortCol];
+      if (!aCell || !bCell) return 0;
+      const aVal = aCell.textContent.trim();
+      const bVal = bCell.textContent.trim();
+      const aNum = parseFloat(aVal);
+      const bNum = parseFloat(bVal);
+      if (!isNaN(aNum) && !isNaN(bNum)) {
+        return sortAsc ? aNum - bNum : bNum - aNum;
+      }
+      return sortAsc ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+    });
+    rows.forEach(r => tbody.appendChild(r));
+  }
+
+  thead.querySelectorAll('th').forEach((th, colIdx) => {
+    th.addEventListener('click', () => {
+      if (sortCol === colIdx) { sortAsc = !sortAsc; }
+      else { sortCol = colIdx; sortAsc = true; }
+
+      // Update arrows
+      thead.querySelectorAll('.sort-arrow').forEach(s => s.remove());
+      const arrow = document.createElement('span');
+      arrow.className = 'sort-arrow';
+      arrow.textContent = sortAsc ? '\u25B2' : '\u25BC';
+      th.appendChild(arrow);
+
+      applySort();
+    });
+  });
+
+  return applySort;
+}
+
+// ============================================================
+// Plot dimension controls
+// ============================================================
+(function() {
+  const plotEl = dom.plotContainer;
+
+  // Initialize inputs with current size
+  function updateInputs() {
+    if (plotEl.clientWidth > 0) {
+      dom.plotWidth.value = plotEl.clientWidth;
+      dom.plotHeight.value = plotEl.clientHeight;
+    }
+  }
+
+  // Set initial square aspect ratio
+  const initialWidth = plotEl.clientWidth || 600;
+  plotEl.style.width = initialWidth + 'px';
+  plotEl.style.height = initialWidth + 'px';
+  updateInputs();
+
+  // Update inputs when plot is resized externally (e.g., panel resize)
+  const observer = new ResizeObserver(() => {
+    updateInputs();
+    if (plotEl.data) Plotly.Plots.resize(plotEl);
+  });
+  observer.observe(plotEl);
+
+  // Update plot when user changes dimensions
+  dom.plotWidth.addEventListener('change', () => {
+    const w = parseInt(dom.plotWidth.value);
+    if (!isNaN(w) && w >= 300 && w <= 3000) {
+      plotEl.style.width = w + 'px';
+      if (plotEl.data) Plotly.Plots.resize(plotEl);
+    }
+  });
+
+  dom.plotHeight.addEventListener('change', () => {
+    const h = parseInt(dom.plotHeight.value);
+    if (!isNaN(h) && h >= 300 && h <= 3000) {
+      plotEl.style.height = h + 'px';
+      if (plotEl.data) Plotly.Plots.resize(plotEl);
+    }
+  });
+})();
+
+// ============================================================
+// Panel Resizer (left/right split)
+// ============================================================
+(function() {
+  const resizer = document.getElementById('panel-resizer');
+  const left = document.querySelector('.left-panel');
+  const container = document.querySelector('.main');
+  let startX, startWidth;
+
+  resizer.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    startX = e.clientX;
+    startWidth = left.getBoundingClientRect().width;
+    resizer.classList.add('active');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    function onMove(e) {
+      const dx = e.clientX - startX;
+      const containerWidth = container.getBoundingClientRect().width;
+      const newPct = ((startWidth + dx) / containerWidth) * 100;
+      if (newPct > 15 && newPct < 80) {
+        left.style.flex = `0 0 ${newPct}%`;
+      }
+    }
+    function onUp() {
+      resizer.classList.remove('active');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      // Resize Plotly plot to fit new container
+      if (dom.plotContainer.data) Plotly.Plots.resize(dom.plotContainer);
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+})();
+
+// ============================================================
+// Column Resizers (table headers)
+// ============================================================
+function addColumnResizers(table) {
+  table.querySelectorAll('th').forEach(th => {
+    // Skip if already has a resizer
+    if (th.querySelector('.col-resizer')) return;
+    const handle = document.createElement('div');
+    handle.className = 'col-resizer';
+    th.appendChild(handle);
+
+    let startX, startW;
+    handle.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // Don't trigger sort
+      startX = e.clientX;
+      startW = th.offsetWidth;
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      function onMove(e) {
+        const dx = e.clientX - startX;
+        const newW = Math.max(30, startW + dx);
+        th.style.width = newW + 'px';
+      }
+      function onUp() {
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  });
+}
+
+// Apply column resizers to all tables
+document.querySelectorAll('table').forEach(t => addColumnResizers(t));
+
+// ============================================================
+// Initialize Controls
+// ============================================================
+initBtnGroup('filter-group', 'filterOn', () => {
+  loadExperiments();
+});
+initBtnGroup('version-group', 'versionView', () => {
+  loadSamples();
+});
+initBtnGroup('plot-type-group', 'plotType', onPlotSettingsChanged);
+initBtnGroup('metric-group', 'metric', onPlotSettingsChanged);
+initBtnGroup('event-type-group', 'eventType', onPlotSettingsChanged);
+initBtnGroup('nonevent-group', 'noneventHandling', onPlotSettingsChanged);
+initBtnGroup('legend-group', 'legendVisible', (val) => {
+  state.legendVisible = val === 'show';
+  // Update existing plot legend visibility without re-fetching
+  if (dom.plotContainer.data && dom.plotContainer.data.length > 0) {
+    Plotly.relayout(dom.plotContainer, { showlegend: state.legendVisible });
+  }
+});
+initSplitByGroup();
+
+// Make all tables sortable by clicking column headers — keep reSort handles for dynamic tables
+const reSortTable = {};
+document.querySelectorAll('table').forEach(t => {
+  const id = t.closest('[id]')?.id || '';
+  reSortTable[id] = makeSortable(t);
+});
+
+dom.scoreThreshold.addEventListener('change', () => {
+  const val = parseFloat(dom.scoreThreshold.value);
+  if (!isNaN(val) && val >= 0.2 && val <= 1) {
+    state.scoreThreshold = val;
+    onPlotSettingsChanged();
+  }
+});
+
+document.getElementById('number-order-btn').addEventListener('click', () => {
+  // Assign 1..n based on current visible row order
+  const rows = Array.from(dom.sampleTbody.querySelectorAll('tr'));
+  rows.forEach((r, i) => {
+    const idx = parseInt(r.dataset.idx);
+    state.samples[idx].order = i + 1;
+  });
+  renderSampleTable();
+});
+
+document.getElementById('apply-order-btn').addEventListener('click', () => {
+  // Sort the sample table rows by the order column
+  const tbody = dom.sampleTbody;
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  rows.sort((a, b) => {
+    const aIdx = parseInt(a.dataset.idx);
+    const bIdx = parseInt(b.dataset.idx);
+    return (state.samples[aIdx]?.order ?? 99) - (state.samples[bIdx]?.order ?? 99);
+  });
+  rows.forEach(r => tbody.appendChild(r));
+});
+
+dom.resetOrderBtn.addEventListener('click', () => {
+  state.samples.forEach(s => s.order = 99);
+  renderSampleTable();
+  if (state.selectedSampleIndices.length > 0) {
+    requestCurves();
+  }
+});
+
+// ============================================================
+// Boot
+// ============================================================
+(async () => {
+  const restored = await restoreFromURL();
+  if (!restored) {
+    await loadExperiments();
+  }
+})();
+</script>
+</body>
+</html>

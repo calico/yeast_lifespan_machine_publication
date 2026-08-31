@@ -1,0 +1,14 @@
+{
+  "_comment": "Large binary artifacts fetched from the Zenodo archival record by bin/fetch_artifacts.py. Not stored in git or baked into the Docker image; they land in the host-mounted data/ volume (weights) or the repo root (db.sql.gz). Set 'zenodo_record' to the numeric record id after depositing (or override at runtime with YLM_ZENODO_RECORD). Each artifact's sha256 must be the real hash of the file uploaded to Zenodo before the record is made public.",
+  "zenodo_record": "22035419",
+  "url_template": "https://zenodo.org/records/{record}/files/{filename}?download=1",
+  "default_dest_dir": "data/cv_weights",
+  "artifacts": [
+    {"filename": "cnt.pth", "bytes": 35044935,  "sha256": "6baa703e80821460cfc7a597420cc262567e5a3a6f5844881082ec58ba58b371"},
+    {"filename": "dw0.pth", "bytes": 162026637, "sha256": "60c5c9d5373c759179158f90eb34d76d3200a1b056f9ae09ea23abc5a06a22da"},
+    {"filename": "dw1.pth", "bytes": 35967477,  "sha256": "2a14cd6861aebad885960594161243e22716c95857f906a099d1e5993cf64f87"},
+    {"filename": "mod.pth", "bytes": 103735843, "sha256": "a61143135ccf99e7c65bf080a63f333a8889548133b22128cb207cd07f948e01"},
+    {"filename": "seg.pth", "bytes": 29131174,  "sha256": "1779bf863abbcc195653811ff84b93837c14294a915a312f264c1d5f2433910a"},
+    {"filename": "db.sql.gz", "dest_dir": ".", "bytes": 46359519, "sha256": "d139af081f35b8cbb3b9cfff79695f519a477cc9d8dc10e6ebdd183f44cbc475", "_note": "PROVISIONAL checksum of the current (non-final) db.sql.gz. Replace with the SHA-256 (and bytes) of the FINAL db.sql.gz once it is uploaded to the Zenodo record, before that record is made public."}
+  ]
+}

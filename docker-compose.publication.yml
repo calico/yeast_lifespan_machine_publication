@@ -1,0 +1,209 @@
+# Self-contained Yeast Lifespan Machine stack for the public / publication
+# release. Everything runs locally against a bundled MySQL database — no Google
+# Cloud project, cloud-sql-proxy, or IAM required.
+#
+# Start it with the helper script (recommended — it also loads db.sql.gz):
+#
+#   ./run_publication.sh
+#
+# Or manually:
+#
+#   YLM_DB_PASSWORD=ylm_local docker compose -f docker-compose.publication.yml up --build
+#
+# The database is empty on first boot; run_publication.sh streams db.sql.gz into
+# it once MySQL is healthy.
+
+services:
+  # ── Database ─────────────────────────────────────────────────────
+  mysql:
+    build:
+      context: .
+      dockerfile: dockerfiles/mysql.Dockerfile
+    image: ylm-mysql
+    container_name: ylm-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${YLM_DB_PASSWORD:-ylm_local}
+      - MYSQL_DATABASE=experiments
+    ports:
+      - "3306:3306"
+    volumes:
+      - ylm-mysql-data:/var/lib/mysql
+    healthcheck:
+      # Run a real authenticated query — `mysqladmin ping` reports "alive" even
+      # during first-time init and on access-denied, so it is not a valid gate.
+      test: ["CMD-SHELL", "mysql -uroot -p\"$$MYSQL_ROOT_PASSWORD\" -e 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  # ── Main API (+ Streamlit dashboard) ─────────────────────────────
+  main-api:
+    build:
+      context: .
+      dockerfile: dockerfiles/api.Dockerfile
+    image: ylm-api
+    container_name: ylm-main-api
+    environment:
+      - YLM_ENVIRONMENT=${YLM_ENVIRONMENT:-dev}
+      # Local MySQL connection (username + password, no Cloud SQL / IAM).
+      - YLM_DB_HOST=mysql
+      - YLM_DB_PORT=3306
+      - YLM_DB_USER=root
+      - YLM_DB_PASSWORD=${YLM_DB_PASSWORD:-ylm_local}
+      - YLM_DB_NAME=experiments
+      # Plain Django settings (root@mysql), not the Cloud SQL IAM settings.
+      - DJANGO_SETTINGS_MODULE=ylm.settings
+      # No Google IAP in local mode — resolve requests as anonymous.
+      - NO_IAP=1
+    ports:
+      - "8006:8006"   # main API
+    volumes:
+      # Read processed images / results produced by the pipelines.
+      - ./data:/usr/src/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Streamlit monitoring dashboard ───────────────────────────────
+  # Same image as main-api; runs the Streamlit app instead of the API.
+  # Uses the Django ORM, so it needs the same local-MySQL env as main-api.
+  dashboard:
+    image: ylm-api
+    container_name: ylm-dashboard
+    # ENTRYPOINT is `bash -c`, so command must be a single argument (one-element
+    # list). Served at the container root on :8501 (no baseUrlPath) for local use.
+    command: ["streamlit run yeast_lifespan_machine/dashboards/dashboard.py --server.port=8501 --server.address=0.0.0.0 --server.headless=true --browser.gatherUsageStats=false"]
+    environment:
+      - YLM_ENVIRONMENT=${YLM_ENVIRONMENT:-dev}
+      - YLM_DB_HOST=mysql
+      - YLM_DB_PORT=3306
+      - YLM_DB_USER=root
+      - YLM_DB_PASSWORD=${YLM_DB_PASSWORD:-ylm_local}
+      - YLM_DB_NAME=experiments
+      - DJANGO_SETTINGS_MODULE=ylm.settings
+      - NO_IAP=1
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/usr/src/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+      main-api:
+        condition: service_started
+    restart: unless-stopped
+
+  # ── Pipeline API (launch + monitor the process / CV pipelines) ───
+  # Built from the heavier processor image because it spawns the pipelines as
+  # in-container subprocesses (torch + scipy + ...). Mounts ./data so runs read
+  # raw images and write processed outputs / results / run logs on the host.
+  pipeline-api:
+    build:
+      context: .
+      dockerfile: dockerfiles/processor.Dockerfile
+    image: ylm-pipeline-api
+    container_name: ylm-pipeline-api
+    command: ["python -m yeast_lifespan_machine.apis.main --app pipeline"]
+    environment:
+      - YLM_ENVIRONMENT=${YLM_ENVIRONMENT:-dev}
+      - YLM_DB_HOST=mysql
+      - YLM_DB_PORT=3306
+      - YLM_DB_USER=root
+      - YLM_DB_PASSWORD=${YLM_DB_PASSWORD:-ylm_local}
+      - YLM_DB_NAME=experiments
+      - DJANGO_SETTINGS_MODULE=ylm.settings
+      - NO_IAP=1
+    ports:
+      - "8012:8012"
+    volumes:
+      - ./data:/usr/src/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+      main-api:
+        condition: service_started
+    restart: unless-stopped
+
+  # ── Acquisition webapp (mocked hardware, DB-backed, for demonstration) ──
+  # Recreates the tkinter acquisition GUI as a webapp. Drivers are mocked
+  # (MOCK_YLM_*) so it needs no instrument, but it is otherwise DB-backed: it
+  # reads its scope config for the DEMO_YLM scope from MySQL and lets you
+  # create/select real experiments against it from the experiment-setup UI.
+  # Single worker: it owns per-process hardware singletons + a camera subprocess.
+  # (run_publication.sh seeds the DEMO_YLM scope after the DB loads.)
+  acquisition-demo:
+    build:
+      context: .
+      dockerfile: dockerfiles/acquisition.Dockerfile
+    image: ylm-acquisition
+    container_name: ylm-acquisition-demo
+    command: ["python -m yeast_lifespan_machine.apis.main --app acquisition"]
+    # The mocked camera hands each frame across processes as an 8 MB SharedNDArray
+    # (2048x2048 uint16) in /dev/shm. Docker's default /dev/shm is only 64 MB — it
+    # fills after ~7 frames, so a timelapse crashes the camera subprocess mid-run
+    # (seen as "stuck at P 5-8/18"). Real instruments have a large /dev/shm; give
+    # the demo container the same headroom.
+    shm_size: ${YLM_ACQ_SHM_SIZE:-2g}
+    environment:
+      - YLM_ENVIRONMENT=${YLM_ENVIRONMENT:-dev}
+      # Mock every driver + the napari display + microfluidics so the app runs
+      # headlessly with synthetic camera frames.
+      - MOCK_YLM_HARDWARE=True
+      - MOCK_YLM_DISPLAY=True
+      - MOCK_MICROFLUIDICS=True
+      - YLM_ACQ_MOCK=1
+      # DB-backed: build the scope from this database Scope row.
+      - YLM_ACQ_SCOPE=DEMO_YLM
+      # Where snaps / recordings / device maps are written.
+      - YLM_ACQ_STORAGE=/usr/src/data/acq_demo
+      # Network storage = the pipeline's raw-tif input dir.
+      - YLM_ACQ_NET_STORAGE=/usr/src/data/raw_tifs
+      # Local MySQL connection (same as the other services).
+      - YLM_DB_HOST=mysql
+      - YLM_DB_PORT=3306
+      - YLM_DB_USER=root
+      - YLM_DB_PASSWORD=${YLM_DB_PASSWORD:-ylm_local}
+      - YLM_DB_NAME=experiments
+      - DJANGO_SETTINGS_MODULE=ylm.settings
+      - NO_IAP=1
+    ports:
+      - "8013:8013"
+    volumes:
+      - ./data:/usr/src/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Survival-analysis API (R / rpy2) ─────────────────────────────
+  survival-api:
+    build:
+      context: .
+      dockerfile: dockerfiles/api.surv.Dockerfile
+    image: ylm-survival-api
+    container_name: ylm-survival-api
+    environment:
+      - PORT=8011
+      - MALLOC_ARENA_MAX=2
+    ports:
+      - "8011:8011"
+    mem_limit: ${SURV_MEM_LIMIT:-8g}
+    shm_size: ${SURV_SHM_SIZE:-2g}
+    restart: unless-stopped
+
+  # ── Static frontend ──────────────────────────────────────────────
+  frontend:
+    build:
+      context: .
+      dockerfile: dockerfiles/frontend.Dockerfile
+    image: ylm-frontend
+    container_name: ylm-frontend
+    ports:
+      - "8010:8010"
+    restart: unless-stopped
+
+volumes:
+  ylm-mysql-data:

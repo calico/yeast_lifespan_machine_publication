@@ -1,0 +1,6 @@
+# Ignore all data artifacts but keep the folder structure + docs.
+*
+!.gitignore
+!README.md
+!*/
+!*/.gitkeep

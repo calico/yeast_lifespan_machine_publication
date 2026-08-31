@@ -1,0 +1,22 @@
+# Dependencies for the standalone YLM Survival Analysis API.
+#
+# Install:  pip install -r requirements.survival.txt
+#
+# Note: rpy2 also requires a working R installation with the
+# `survival`, `emmeans`, and `adjustedCurves` packages installed.
+
+# ── FastAPI / server ────────────────────────────────────────────
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.0.0
+
+# ── Caching ─────────────────────────────────────────────────────
+cachetools>=5.3.0
+
+# ── Data / statistics ───────────────────────────────────────────
+numpy>=1.24.0
+pandas>=2.0.0
+rpy2>=3.5.0
+
+# ── Plot rendering ──────────────────────────────────────────────
+matplotlib>=3.7.0

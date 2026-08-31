@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YLM Acquisition</title>
+  <style>
+    :root { --green:#28a049; --blue:#0065af; --bg:#f5f6f8; --card:#fff; --line:#e2e5ea; --muted:#6b7280; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+           background:var(--bg); color:#1f2430; }
+    header { background:var(--green); color:#fff; padding:14px 22px; display:flex; align-items:center; gap:16px; }
+    header h1 { font-size:18px; margin:0; font-weight:600; }
+    header .exp { margin-left:auto; font-size:14px; opacity:.95; }
+    .wrap { display:flex; flex-direction:column; gap:18px; padding:18px; }
+    /* Instrument tiles fill the width in 3 equal columns. */
+    .tiles { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; align-items:start; }
+    @media (max-width:1100px) { .tiles { grid-template-columns:repeat(2, 1fr); } }
+    @media (max-width:720px)  { .tiles { grid-template-columns:1fr; } }
+    /* Side-by-side sub-column (autofocus + stage) within a tiles column. */
+    .subrow { display:flex; gap:16px; align-items:flex-start; margin-top:16px; }
+    .subrow > .card { flex:1; min-width:0; margin-top:0 !important; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+    .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted);
+               margin:0 0 12px; font-weight:700; }
+    .live-wrap { resize:both; overflow:hidden; width:100%; height:360px; min-width:220px; min-height:220px;
+                 max-width:100%; border:1px solid var(--line); border-radius:8px; background:#0b0d10; }
+    #live { width:100%; height:100%; object-fit:contain; display:block; background:#0b0d10; }
+    .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+    button { font-size:14px; padding:10px 12px; border-radius:8px; border:1px solid var(--line);
+             background:#fff; cursor:pointer; transition:.12s; font-weight:600; }
+    button:hover { border-color:var(--green); color:var(--green); }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    button.active { background:var(--green); color:#fff; border-color:var(--green); }
+    .row { display:flex; gap:8px; align-items:center; margin:8px 0; font-size:14px; }
+    .row label { color:var(--muted); }
+    .row input { width:70px; padding:6px; border:1px solid var(--line); border-radius:6px; }
+    .status dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:0; font-size:13px; }
+    .status dt { color:var(--muted); }
+    .status dd { margin:0; font-weight:600; text-align:right; }
+    .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; }
+    .pill.on { background:#e6f4ea; color:var(--green); }
+    .pill.off { background:#eef0f3; color:var(--muted); }
+    .checklist { list-style:none; padding:0; margin:0; font-size:13px; }
+    .checklist li { padding:5px 0; color:var(--muted); }
+    .checklist li.done { color:#1f2430; }
+    .checklist li.done::before { content:"\2713 "; color:var(--green); font-weight:700; }
+    .checklist li.todo::before { content:"\25CB "; color:#c0392b; }
+    #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1f2430;
+             color:#fff; padding:10px 16px; border-radius:8px; font-size:13px; opacity:0; transition:.2s; pointer-events:none; }
+    #toast.show { opacity:.95; }
+    .conn { font-size:12px; }
+    #exp-select { font-size:14px; padding:5px 8px; border-radius:6px; border:1px solid rgba(255,255,255,.5);
+                  background:rgba(255,255,255,.12); color:#fff; }
+    #exp-select option { color:#1f2430; }
+    .pbar { margin:6px 0; }
+    .pbar .lab { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:2px; }
+    .pbar .track { background:#eef0f3; border-radius:6px; height:10px; overflow:hidden; }
+    .pbar .fill { background:var(--green); height:100%; width:0; transition:width .3s; }
+    #modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; }
+    #modal-backdrop.show { display:flex; }
+    #modal { background:#fff; border-radius:12px; padding:22px; max-width:420px; }
+    #modal h3 { margin:0 0 8px; }
+    #modal p { color:#4b5563; font-size:14px; }
+    button.step { width:34px; padding:6px 0; }
+    button.step.active { background:var(--green); color:#fff; border-color:var(--green); }
+    .stage-pad { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:12px; justify-items:center; align-items:center; }
+    .stage-pad button { width:100%; }
+    .stage-pad .ax { font-size:11px; color:var(--muted); }
+    #mfc-channels .row input[type=range] { flex:1; }
+    .pos-grid-row { display:flex; gap:4px; align-items:center; margin-bottom:4px; }
+    .pos-grid-row .lbl { font-size:11px; color:var(--muted); width:38px; flex:none; }
+    .pos-btn { width:26px; height:26px; padding:0; font-size:11px; border-radius:5px; flex:none; }
+    .pos-btn.present { background:#e6f4ea; border-color:var(--green); color:var(--green); }
+    .pos-btn.absent { color:var(--muted); opacity:.45; }
+    .marker-btn { font-size:11px; padding:3px 7px; flex:none; }
+    #console { background:#0b0d10; color:#d6dbe2; font-family:ui-monospace,Menlo,Consolas,monospace;
+               font-size:12px; line-height:1.45; margin:0; padding:10px 12px; border-radius:8px;
+               height:240px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+    #console .lvl-WARNING { color:#e0b341; }
+    #console .lvl-ERROR, #console .lvl-CRITICAL { color:#e5735f; }
+    #console .lvl-MESSAGES { color:#e6e9ee; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Calico Yeast Lifespan Machine — Acquisition</h1>
+    <span id="working" style="margin-left:auto; font-size:13px; opacity:0; transition:.15s;">⏳ working…</span>
+    <span class="exp" style="margin-left:12px;">
+      <select id="exp-select" onchange="selectExperiment()" title="Select experiment"></select>
+    </span>
+  </header>
+
+  <div class="wrap">
+    <!-- Instrument tiles: 3 wide columns -->
+    <div class="tiles">
+      <!-- Column 1: imaging, imaging channel, autofocus, microfluidics -->
+      <div>
+        <div class="card">
+          <h2>Imaging</h2>
+          <div class="btns">
+            <button id="btn-live" onclick="toggleLive()">Start Live</button>
+            <button id="btn-snap" class="needs-exp" onclick="post('/snap')">Snap Image</button>
+            <button id="btn-record" class="needs-exp" onclick="toggleRecord()">Start Record</button>
+            <button id="btn-focus" onclick="post('/focus')">Attempt Focus</button>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button id="btn-stack" class="needs-exp" onclick="snapStack()">Snap Stack</button>
+            <label>slices</label><input id="stack-n" type="number" value="5" min="1" max="101" style="width:52px;" />
+            <label>width µm</label><input id="stack-w" type="number" value="4" step="0.5" style="width:52px;" />
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px;">
+          <h2>Imaging Channel</h2>
+          <select id="chan-select" onchange="selectChannel()" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--line);"></select>
+        </div>
+        <div class="subrow">
+          <div class="card" id="card-autofocus" style="display:none;">
+            <h2>Autofocus <span id="af-focus" class="pill off" style="float:right;">–</span></h2>
+            <div class="row"><label>Piezo (V)</label>
+              <input id="af-piezo" type="number" step="0.1" />
+              <button onclick="setAf('/autofocus/piezo','af-piezo')">Set</button></div>
+            <div class="row"><label>Offset</label>
+              <input id="af-offset" type="number" step="1" />
+              <button onclick="setAf('/autofocus/offset','af-offset')">Set</button></div>
+            <div class="row"><label>Laser</label>
+              <input id="af-laser" type="number" step="1" />
+              <button onclick="setAf('/autofocus/laser','af-laser')">Set</button></div>
+            <div class="row"><label>Servo</label>
+              <button id="af-servo" onclick="toggleServo()">–</button></div>
+          </div>
+
+          <div class="card">
+            <h2>Stage<span id="stage-pos" style="float:right;color:var(--muted);font-weight:400;text-transform:none;">–</span></h2>
+            <div class="row" style="justify-content:center;gap:6px;">
+              <span style="color:var(--muted);font-size:12px;">Step</span>
+              <button class="step active" data-step="0" onclick="setStep(0)">S</button>
+              <button class="step" data-step="1" onclick="setStep(1)">M</button>
+              <button class="step" data-step="2" onclick="setStep(2)">L</button>
+            </div>
+            <div class="stage-pad">
+              <div></div>
+              <button onclick="jog('y',1)">▲</button>
+              <div></div>
+              <span class="ax">Z</span>
+              <button onclick="jog('x',-1)">◄</button>
+              <span class="ax">XY</span>
+              <button onclick="jog('x',1)">►</button>
+              <button onclick="jog('z',1)">▲</button>
+              <div></div>
+              <button onclick="jog('y',-1)">▼</button>
+              <div></div>
+              <button onclick="jog('z',-1)">▼</button>
+            </div>
+          </div>
+        </div>
+        <div class="card" id="card-mfc" style="margin-top:16px; display:none;">
+          <h2>Microfluidics</h2>
+          <div id="mfc-channels"></div>
+        </div>
+      </div>
+
+      <!-- Column 2: positioning, device -->
+      <div>
+        <div class="card" id="card-positions">
+          <h2>Positioning</h2>
+          <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12px;margin:0 0 10px;">
+            <dt style="color:var(--muted);">Origin</dt><dd id="pos-origin" style="margin:0;text-align:right;">–</dd>
+            <dt style="color:var(--muted);">2nd ref</dt><dd id="pos-second" style="margin:0;text-align:right;">–</dd>
+          </dl>
+          <div class="btns" style="grid-template-columns:1fr 1fr;">
+            <button class="needs-exp" onclick="post('/positions/goto_origin')">Goto Origin</button>
+            <button class="needs-exp" onclick="post('/positions/goto_second_reference')">Goto 2nd Ref</button>
+          </div>
+          <div id="pos-channels" style="margin-top:10px;font-size:12px;color:var(--muted);"></div>
+          <div style="margin-top:10px;font-size:12px;color:var(--muted);">Click a position to go there</div>
+          <div id="pos-grid" style="margin-top:8px; overflow-x:auto;"></div>
+        </div>
+        <div class="card" style="margin-top:16px;">
+          <h2>Device</h2>
+          <div class="btns">
+            <button class="needs-exp" onclick="post('/device/origin')">Set Origin</button>
+            <button class="needs-exp" onclick="post('/device/second_reference')">Set 2nd Ref</button>
+            <button id="btn-explore" onclick="startExplore()">Explore Device</button>
+            <button id="btn-explore-cancel" onclick="post('/explore/cancel')" disabled>Cancel</button>
+          </div>
+          <img id="device-map" alt="device map"
+               style="width:100%; margin-top:12px; border-radius:6px; display:none;" />
+        </div>
+      </div>
+
+      <!-- Column 3: status, checklist, timelapse -->
+      <div>
+        <div class="card status">
+          <h2>Status <span class="conn" id="conn"></span></h2>
+          <dl>
+            <dt>Scope</dt><dd id="s-scope">–</dd>
+            <dt>Experiment</dt><dd id="s-experiment">–</dd>
+            <dt>Live</dt><dd><span id="s-live" class="pill off">off</span></dd>
+            <dt>Record</dt><dd><span id="s-record" class="pill off">off</span></dd>
+            <dt>Running</dt><dd><span id="s-running" class="pill off">off</span></dd>
+            <dt>Last image</dt><dd id="s-last" style="font-size:11px; word-break:break-all;">–</dd>
+          </dl>
+          <div id="s-error" style="display:none; color:#c0392b; font-size:12px; margin-top:8px; word-break:break-word;"></div>
+          <div class="btns" style="grid-template-columns:1fr; margin-top:10px;">
+            <button onclick="clearScopeTasks()" title="Recover a wedged microscope after a crash">Clear Scope Tasks</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px;">
+          <h2>Checklist</h2>
+          <ul class="checklist">
+            <li id="c-origin" class="todo">Set device origin &amp; reference</li>
+            <li id="c-explore" class="todo">Run device exploration</li>
+            <li id="c-ready" class="todo">Ready to run experiment</li>
+          </ul>
+        </div>
+        <div class="card" style="margin-top:16px;">
+          <h2>Timelapse</h2>
+          <div id="progress"></div>
+          <div class="btns" style="grid-template-columns:1fr 1fr;">
+            <button id="btn-run" onclick="startRun()">Start Timelapse</button>
+            <button id="btn-pause" onclick="post('/run/pause')" disabled>Pause</button>
+          </div>
+          <div class="btns" style="grid-template-columns:1fr 1fr; margin-top:8px;">
+            <button class="needs-exp" onclick="post('/config/repull')">Re-pull Config</button>
+            <button class="needs-exp" onclick="post('/config/repull_scope')">Re-pull Scope</button>
+          </div>
+          <div class="btns" style="grid-template-columns:1fr; margin-top:8px;">
+            <button class="needs-exp" onclick="resetExperiment()">Reset / Restart Experiment</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <h2>Live View</h2>
+          <div class="live-wrap"><img id="live" alt="live view" /></div>
+          <div class="row" id="contrast-row" style="margin-top:12px;">
+            <label style="display:flex;align-items:center;gap:4px;">
+              <input type="checkbox" id="c-auto" checked onchange="applyContrast()" /> Auto
+            </label>
+            <label>min</label><input id="c-min" type="number" min="0" max="65535" style="width:64px;" onchange="applyContrast()" disabled />
+            <label>max</label><input id="c-max" type="number" min="0" max="65535" style="width:64px;" onchange="applyContrast()" disabled />
+            <span id="c-range" style="color:var(--muted);font-size:11px;margin-left:auto;">–</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Console: live LifespanLogger output (like the tkinter terminal) -->
+    <div class="card">
+      <h2>Console
+        <span style="float:right;font-weight:400;text-transform:none;font-size:12px;">
+          <label style="color:var(--muted);"><input type="checkbox" id="log-autoscroll" checked /> auto-scroll</label>
+          <button class="marker-btn" onclick="clearConsole()">clear</button>
+        </span>
+      </h2>
+      <pre id="console"></pre>
+    </div>
+  </div>
+
+  <!-- Safety-fault confirmation dialog -->
+  <div id="modal-backdrop">
+    <div id="modal">
+      <h3 id="modal-title">Confirm</h3>
+      <p id="modal-body"></p>
+      <div class="btns">
+        <button onclick="closeModal()">Cancel</button>
+        <button id="modal-ok" class="active">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    // Served same-origin from the acquisition app (:8013). Allow ?api= override
+    // and a localhost default so the page also works from the frontend container.
+    const params = new URLSearchParams(location.search);
+    const sameOrigin = location.pathname.includes('/api/static/');
+    const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const BASE = params.get('api')
+      || (sameOrigin ? '' : (isLocalhost ? `http://${location.hostname}:8013` : ''));
+    const API = `${BASE}/api/acquisition`;
+
+    let liveOn = false, recordOn = false, busyState = false, hasExperiment = false;
+
+    // Long hardware actions (focus, snap, stack, explore setup, goto, refine
+    // origin) run on the instrument's single owner thread and can legitimately
+    // take minutes. Give requests a generous ceiling instead of the browser
+    // default, and never abort quicker than the hardware could plausibly finish.
+    const REQUEST_TIMEOUT_MS = 15 * 60 * 1000;  // 15 minutes
+
+    // "working…" indicator: shown whenever one or more control requests are
+    // in flight, so a slow hardware action reads as busy rather than dead.
+    let inFlight = 0;
+    function setWorking(delta) {
+      inFlight = Math.max(0, inFlight + delta);
+      document.getElementById('working').style.opacity = inFlight > 0 ? '1' : '0';
+    }
+
+    document.getElementById('live').src = `${API}/live.mjpeg`;
+
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    // ── console (LifespanLogger output) ──────────────────────────
+    let lastLogSeq = 0;
+    function appendLog(entry) {
+      if (!entry || entry.seq <= lastLogSeq) return;  // dedupe (SSE may replay)
+      lastLogSeq = entry.seq;
+      const el = document.getElementById('console');
+      const line = document.createElement('div');
+      line.className = 'lvl-' + (entry.level || '');
+      line.textContent = entry.text;
+      el.appendChild(line);
+      while (el.childElementCount > 800) el.removeChild(el.firstChild);
+      if (document.getElementById('log-autoscroll').checked) el.scrollTop = el.scrollHeight;
+    }
+    function clearConsole() { document.getElementById('console').innerHTML = ''; }
+    async function loadConsole() {
+      try {
+        const d = await (await fetch(`${API}/log?after=${lastLogSeq}`)).json();
+        (d.lines || []).forEach(appendLog);
+      } catch (e) {}
+    }
+
+    // ── modal ────────────────────────────────────────────────────
+    function showModal(title, body, onConfirm) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').textContent = body;
+      const ok = document.getElementById('modal-ok');
+      ok.onclick = () => { closeModal(); onConfirm(); };
+      document.getElementById('modal-backdrop').classList.add('show');
+    }
+    function closeModal() { document.getElementById('modal-backdrop').classList.remove('show'); }
+
+    // ── run lifecycle ────────────────────────────────────────────
+    let running = false, paused = false;
+    function startRun() { post(paused ? '/run/resume' : '/run/start', paused ? {} : undefined); }
+
+    async function resumeWithClear() { post('/run/resume', { clear_fault: true }); }
+
+    async function clearScopeTasks() {
+      const j = await post('/clear_scope_tasks');
+      if (j) { loadPanels(); fetch(`${API}/status`).then(r => r.json()).then(applyStatus).catch(() => {}); }
+    }
+
+    function resetExperiment() {
+      showModal('Reset Experiment?',
+        'This restarts the current experiment from T0 and discards its acquisition ' +
+        'progress. The explored device map is kept. Continue?',
+        async () => {
+          const j = await post('/experiment/reset');
+          if (j) { loadPanels(); loadExperiments(); }
+        });
+    }
+
+    // Override post() handling for the safety-fault 409 on resume.
+    async function post(path, body) {
+      // Long hardware actions get a generous ceiling (see REQUEST_TIMEOUT_MS)
+      // rather than hanging forever if the instrument wedges.
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS);
+      setWorking(1);
+      try {
+        const r = await fetch(API + path, {
+          method: 'POST',
+          headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: ctl.signal,
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 409 && j.detail && j.detail.safety_fault) {
+          showModal('Safety Fault Active',
+            (j.detail.message || 'Experiment is in a safety fault.') +
+            '  Confirm the issue is resolved to clear and resume.',
+            resumeWithClear);
+          return null;
+        }
+        if (r.status === 409 && j.detail && j.detail.confirm === 'explore_overwrite') {
+          showModal('Overwrite Device Map?', j.detail.message, resumeExploreForce);
+          return null;
+        }
+        if (!r.ok) { toast('Error: ' + (typeof j.detail === 'string' ? j.detail : r.status)); return null; }
+        if (j.detail) toast(j.detail);
+        return j;
+      } catch (e) {
+        toast(e.name === 'AbortError'
+          ? 'Request timed out after 15 min — the instrument may be stuck. Try Clear Scope Tasks.'
+          : 'Request failed: ' + e);
+        return null;
+      } finally {
+        clearTimeout(timer);
+        setWorking(-1);
+      }
+    }
+
+    // ── device exploration ───────────────────────────────────────
+    function startExplore() { post('/explore/start'); }
+    async function resumeExploreForce() { post('/explore/start', { force: true }); }
+
+    function refreshDeviceMap() {
+      const img = document.getElementById('device-map');
+      img.onload = () => { img.style.display = 'block'; };
+      img.onerror = () => { img.style.display = 'none'; };
+      img.src = `${API}/device/map?t=${Date.now()}`;  // cache-bust
+    }
+
+    // ── stage jog ─────────────────────────────────────────────────
+    let stageStep = 0;
+    function setStep(s) {
+      stageStep = s;
+      document.querySelectorAll('button.step').forEach(b =>
+        b.classList.toggle('active', +b.dataset.step === s));
+    }
+    async function jog(axis, dir) {
+      const j = await post('/stage/jog', { axis, step: stageStep, direction: dir });
+      if (j) loadStage();
+    }
+    async function loadStage() {
+      try {
+        const p = await (await fetch(`${API}/stage`)).json();
+        document.getElementById('stage-pos').textContent =
+          `x ${p.x}  y ${p.y}  z ${p.z}`;
+      } catch (e) {}
+    }
+
+    // ── channels ──────────────────────────────────────────────────
+    async function loadChannels() {
+      try {
+        const c = await (await fetch(`${API}/channels`)).json();
+        const sel = document.getElementById('chan-select');
+        sel.innerHTML = '';
+        (c.channels || []).forEach(name => {
+          const o = document.createElement('option');
+          o.value = name; o.textContent = name; o.selected = name === c.current;
+          sel.appendChild(o);
+        });
+      } catch (e) {}
+    }
+    async function selectChannel() {
+      await post('/channels/select', { name: document.getElementById('chan-select').value });
+    }
+
+    // ── autofocus ─────────────────────────────────────────────────
+    async function loadAutofocus() {
+      const card = document.getElementById('card-autofocus');
+      try {
+        const r = await fetch(`${API}/autofocus`);
+        if (!r.ok) { card.style.display = 'none'; return; }
+        const a = await r.json();
+        card.style.display = 'block';
+        const pz = document.getElementById('af-piezo');
+        if (document.activeElement !== pz) pz.value = a.piezo_voltage;
+        const off = document.getElementById('af-offset');
+        if (document.activeElement !== off) off.value = a.offset;
+        const las = document.getElementById('af-laser');
+        if (document.activeElement !== las) las.value = a.laser_power;
+        pill(document.getElementById('af-focus'), a.in_focus, 'in focus', 'no focus');
+        const sv = document.getElementById('af-servo');
+        sv.textContent = 'Servo: ' + (a.servo_enable ? 'ON' : 'OFF');
+        sv.classList.toggle('active', a.servo_enable);
+        sv.dataset.on = a.servo_enable ? '1' : '';
+      } catch (e) { card.style.display = 'none'; }
+    }
+    async function setAf(path, inputId) {
+      const j = await post(path, { value: parseFloat(document.getElementById(inputId).value) });
+      if (j) loadAutofocus();
+    }
+    async function toggleServo() {
+      const on = document.getElementById('af-servo').dataset.on === '1';
+      const j = await post('/autofocus/servo', { enable: !on });
+      if (j) loadAutofocus();
+    }
+
+    // ── microfluidics ─────────────────────────────────────────────
+    async function loadMicrofluidics() {
+      const card = document.getElementById('card-mfc');
+      try {
+        const r = await fetch(`${API}/microfluidics`);
+        if (!r.ok) { card.style.display = 'none'; return; }
+        const m = await r.json();
+        card.style.display = 'block';
+        const box = document.getElementById('mfc-channels');
+        if (box.childElementCount !== m.n_channels) {  // build once
+          box.innerHTML = '';
+          for (let c = 0; c < m.n_channels; c++) {
+            const row = document.createElement('div');
+            row.className = 'row';
+            row.innerHTML =
+              `<label>Ch ${c}</label>
+               <input id="mfc-${c}" type="number" min="0" max="${m.max_psi}" step="0.5" style="width:60px;" />
+               <span style="color:var(--muted);font-size:12px;">psi</span>
+               <button onclick="setPressure(${c})">Set</button>
+               <span id="mfc-cur-${c}" style="color:var(--muted);font-size:12px;margin-left:auto;"></span>`;
+            box.appendChild(row);
+          }
+        }
+        m.pressures.forEach((p, c) => {
+          const inp = document.getElementById(`mfc-${c}`);
+          if (inp && document.activeElement !== inp && inp.value === '') inp.value = p;
+          const cur = document.getElementById(`mfc-cur-${c}`);
+          if (cur) cur.textContent = `now ${p}`;
+        });
+      } catch (e) { card.style.display = 'none'; }
+    }
+    async function setPressure(c) {
+      const psi = parseFloat(document.getElementById(`mfc-${c}`).value);
+      const j = await post('/microfluidics/pressure', { channel: c, psi });
+      if (j) loadMicrofluidics();
+    }
+
+    // ── positions ─────────────────────────────────────────────────
+    function fmtLoc(l) { return l ? `x ${l.x}  y ${l.y}  z ${l.z}` : 'not set'; }
+    async function gotoPosition(channel, position) {
+      await post('/positions/goto', { channel, position });
+    }
+    async function gotoMarker(channel) { await post('/positions/goto_marker', { channel }); }
+
+    function renderPosGrid(p) {
+      const grid = document.getElementById('pos-grid');
+      grid.innerHTML = '';
+      (p.channels || []).forEach(ch => {
+        if (!ch.set) return;
+        const row = document.createElement('div');
+        row.className = 'pos-grid-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'lbl'; lbl.textContent = `Ch ${ch.index + 1}`;
+        row.appendChild(lbl);
+        const mk = document.createElement('button');
+        mk.className = 'marker-btn'; mk.textContent = 'M'; mk.title = 'Go to channel marker';
+        mk.onclick = () => gotoMarker(ch.index);
+        row.appendChild(mk);
+        (ch.positions || []).forEach(pos => {
+          const b = document.createElement('button');
+          b.className = 'pos-btn ' + (pos.present ? 'present' : 'absent');
+          b.textContent = pos.index;
+          b.title = `Channel ${ch.index + 1}, position ${pos.index}` +
+            (pos.present ? '' : ' (not recorded)');
+          if (pos.present) b.onclick = () => gotoPosition(ch.index, pos.index);
+          else b.disabled = true;
+          row.appendChild(b);
+        });
+        grid.appendChild(row);
+      });
+    }
+
+    async function loadPositions() {
+      try {
+        const p = await (await fetch(`${API}/positions`)).json();
+        document.getElementById('pos-origin').textContent = fmtLoc(p.origin);
+        document.getElementById('pos-second').textContent = fmtLoc(p.second_reference);
+        const setCount = (p.channels || []).filter(c => c.set).length;
+        const posCount = (p.channels || []).reduce((a, c) => a + (c.num_positions || 0), 0);
+        document.getElementById('pos-channels').textContent =
+          `${setCount}/${p.num_channels || 0} channels · ${posCount} imaging positions`;
+        renderPosGrid(p);
+      } catch (e) {}
+    }
+
+    // ── contrast ──────────────────────────────────────────────────
+    async function applyContrast() {
+      const auto = document.getElementById('c-auto').checked;
+      document.getElementById('c-min').disabled = auto;
+      document.getElementById('c-max').disabled = auto;
+      const body = { auto };
+      if (!auto) {
+        body.min = parseFloat(document.getElementById('c-min').value);
+        body.max = parseFloat(document.getElementById('c-max').value);
+      }
+      try {
+        await fetch(`${API}/live/contrast`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      } catch (e) {}
+    }
+    async function loadContrast() {
+      try {
+        const c = await (await fetch(`${API}/live/contrast`)).json();
+        const autoBox = document.getElementById('c-auto');
+        const mn = document.getElementById('c-min'), mx = document.getElementById('c-max');
+        // Don't stomp fields the user is editing.
+        if (document.activeElement !== autoBox) autoBox.checked = c.auto;
+        mn.disabled = c.auto; mx.disabled = c.auto;
+        if (document.activeElement !== mn && c.min != null) mn.value = Math.round(c.min);
+        if (document.activeElement !== mx && c.max != null) mx.value = Math.round(c.max);
+        document.getElementById('c-range').textContent =
+          `frame ${c.last_min}–${c.last_max}`;
+      } catch (e) {}
+    }
+
+    function loadPanels() {
+      // Channels/positions/contrast don't touch live hardware — always safe.
+      loadChannels(); loadPositions(); loadContrast();
+      // Stage/autofocus/microfluidics do serial I/O — skip while the run or
+      // explore thread owns the scope (the server also guards this).
+      if (!busyState) { loadStage(); loadAutofocus(); loadMicrofluidics(); }
+    }
+
+    async function selectExperiment() {
+      const name = document.getElementById('exp-select').value;
+      if (!name) return;  // the "— select an experiment —" placeholder
+      const j = await post('/experiment/select', { name });
+      if (j) {
+        // Loading a new experiment changes device/positions/checklist state, so
+        // refresh everything and pull a fresh status immediately (don't wait for
+        // the next SSE tick) so the action buttons ungate right away.
+        loadExperiments();
+        loadPanels();
+        fetch(`${API}/status`).then(r => r.json()).then(applyStatus).catch(() => {});
+      }
+    }
+
+    async function loadExperiments() {
+      try {
+        const list = await (await fetch(`${API}/experiments`)).json();
+        const sel = document.getElementById('exp-select');
+        const active = list.find(e => e.active);
+        sel.innerHTML = '';
+        // When no experiment is loaded yet (DB-backed instrument at startup), a
+        // real option would auto-display as "selected" without firing onchange —
+        // so clicking it would be a no-op and every experiment-dependent button
+        // would keep erroring. A disabled placeholder forces an explicit pick.
+        if (!active) {
+          const ph = document.createElement('option');
+          ph.value = ''; ph.textContent = '— select an experiment —';
+          ph.disabled = true; ph.selected = true;
+          sel.appendChild(ph);
+        }
+        list.forEach(e => {
+          const o = document.createElement('option');
+          o.value = e.name; o.textContent = e.name; o.selected = e.active;
+          sel.appendChild(o);
+        });
+      } catch (e) { /* offline */ }
+    }
+
+    // ── progress bars (driven by comp_idxs + dims from status) ────
+    const P_LABELS = [['T','num_t'], ['µCh','num_channels'], ['P','num_p'], ['Z','num_z'], ['C','num_c']];
+    function renderProgress(s) {
+      const box = document.getElementById('progress');
+      if (!s.comp_idxs || !s.dims) { box.innerHTML = '<p style="color:#6b7280;font-size:13px;margin:0;">No schedule</p>'; return; }
+      box.innerHTML = P_LABELS.map(([lab, key], i) => {
+        const cur = s.comp_idxs[i] ?? 0, tot = s.dims[key] || 1;
+        const pct = Math.min(100, Math.round(100 * cur / tot));
+        return `<div class="pbar"><div class="lab"><span>${lab}</span><span>${cur} / ${tot}</span></div>
+                <div class="track"><div class="fill" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    }
+
+    function toggleLive() { post(liveOn ? '/live/stop' : '/live/start'); }
+    function toggleRecord() { post(recordOn ? '/record/stop' : '/record/start'); }
+    function snapStack() {
+      post('/stack', {
+        num_slices: parseInt(document.getElementById('stack-n').value, 10),
+        width_microns: parseFloat(document.getElementById('stack-w').value),
+      });
+    }
+
+    function pill(el, on, onText, offText) {
+      el.className = 'pill ' + (on ? 'on' : 'off');
+      el.textContent = on ? (onText || 'on') : (offText || 'off');
+    }
+    function check(el, done) {
+      el.className = done ? 'done' : 'todo';
+    }
+
+    // Enable/disable every experiment-dependent button (class "needs-exp") in
+    // one place. Buttons with their own richer logic (explore/run/pause) are
+    // handled separately below but also require an experiment.
+    function gateExperimentButtons() {
+      document.querySelectorAll('button.needs-exp').forEach(b => {
+        b.disabled = !hasExperiment;
+        b.title = hasExperiment ? '' : 'Select an experiment first';
+      });
+    }
+
+    function applyStatus(s) {
+      document.getElementById('s-scope').textContent = s.scope_name || '–';
+      hasExperiment = !!s.experiment_name;
+      document.getElementById('s-experiment').textContent = s.experiment_name || '— none selected —';
+      // Keep the header dropdown in sync with the server's active experiment
+      // (e.g. after a select or reset), without stomping an open dropdown.
+      const sel = document.getElementById('exp-select');
+      if (s.experiment_name && document.activeElement !== sel && sel.value !== s.experiment_name) {
+        const opt = [...sel.options].find(o => o.value === s.experiment_name);
+        if (opt) sel.value = s.experiment_name;
+      }
+      gateExperimentButtons();
+      liveOn = !!s.live_mode; recordOn = !!s.record_mode; running = !!s.running;
+      pill(document.getElementById('s-live'), liveOn);
+      pill(document.getElementById('s-record'), recordOn);
+      pill(document.getElementById('s-running'), running);
+      document.getElementById('s-last').textContent = s.last_image_path || '–';
+      const errEl = document.getElementById('s-error');
+      if (s.last_error) { errEl.style.display = 'block'; errEl.textContent = '⚠ ' + s.last_error; }
+      else { errEl.style.display = 'none'; errEl.textContent = ''; }
+      document.getElementById('btn-live').textContent = liveOn ? 'Stop Live' : 'Start Live';
+      document.getElementById('btn-live').classList.toggle('active', liveOn);
+      document.getElementById('btn-record').textContent = recordOn ? 'Stop Record' : 'Start Record';
+      document.getElementById('btn-record').classList.toggle('active', recordOn);
+      check(document.getElementById('c-origin'), s.origin_defined);
+      check(document.getElementById('c-explore'), s.device_explored);
+      check(document.getElementById('c-ready'), s.origin_defined && s.device_explored);
+
+      // While a run/explore owns the scope hardware, pause panel hardware reads.
+      busyState = running || !!s.exploring;
+
+      // Device exploration controls.
+      const exploring = !!s.exploring;
+      const eb = document.getElementById('btn-explore');
+      eb.textContent = exploring ? 'Exploring…' : 'Explore Device';
+      eb.disabled = exploring || running || !s.origin_defined;
+      document.getElementById('btn-explore-cancel').disabled = !exploring;
+      if (s.device_explored && document.getElementById('device-map').style.display === 'none') {
+        refreshDeviceMap();
+      }
+
+      // Run controls: paused = not running but progress has started.
+      const started = s.comp_idxs && s.comp_idxs.some(v => v > 0);
+      paused = !running && started;
+      const runBtn = document.getElementById('btn-run');
+      runBtn.textContent = paused ? 'Resume Timelapse' : 'Start Timelapse';
+      runBtn.disabled = running || !(s.origin_defined && s.device_explored);
+      runBtn.classList.toggle('active', running);
+      document.getElementById('btn-pause').disabled = !running;
+      // Experiment switching only when idle.
+      document.getElementById('exp-select').disabled = running;
+      renderProgress(s);
+    }
+
+    // Server-Sent Events: live status without polling.
+    function connect() {
+      const es = new EventSource(`${API}/events`);
+      es.addEventListener('status', (e) => applyStatus(JSON.parse(e.data)));
+      es.addEventListener('explore_done', (e) => {
+        const d = JSON.parse(e.data);
+        toast(d.ok && d.complete ? 'Device exploration complete' :
+              (d.ok ? 'Exploration canceled' : 'Exploration error: ' + (d.message || '')));
+        if (d.ok && d.complete) { refreshDeviceMap(); loadPositions(); }
+      });
+      es.addEventListener('run_ended', (e) => {
+        const d = JSON.parse(e.data);
+        if (d && d.error) toast('Run stopped: ' + d.error);
+      });
+      es.addEventListener('log', (e) => appendLog(JSON.parse(e.data)));
+      es.onopen = () => { document.getElementById('conn').textContent = '● live'; };
+      es.onerror = () => {
+        document.getElementById('conn').textContent = '● reconnecting…';
+      };
+    }
+    connect();
+    loadExperiments();
+    loadPanels();
+    loadConsole();
+    // Refresh hardware readouts periodically (stage/autofocus/microfluidics/positions).
+    setInterval(loadPanels, 5000);
+    // Also fetch once immediately so the page is populated before the first tick.
+    fetch(`${API}/status`).then(r => r.json()).then(applyStatus).catch(() => {});
+  </script>
+</body>
+</html>

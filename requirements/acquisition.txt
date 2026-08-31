@@ -1,0 +1,25 @@
+# Dependencies for the acquisition hardware layer, WITHOUT any GUI display.
+# Covers yeast_lifespan_machine.hardware_control + acquisition, including in
+# fully-mocked mode, and the headless acquisition webapp
+# (yeast_lifespan_machine.apis.acquisition). Installs the base requirements too:
+#
+#   pip install -r requirements/acquisition.txt
+#
+# For the local tkinter GUI (which uses a napari live display) install
+# requirements/tk_acquisition.txt instead, which extends this file.
+#
+# The real hardware drivers (PCO, ASI, NI, Prior, ...) are Windows-only and are
+# not pip-installable. The package below is the cross-platform dependency the
+# driver modules import at load time (even the mocked drivers subclass them).
+
+-r base.txt
+
+# Serial communication with the Arduino/katara valve + pneumatic controllers,
+# and imported at module load by the ASI/Prior/Sutter/Lumencor driver modules.
+pyserial>=3.4
+
+# Reads the device CAD drawing (resources/device.dxf) so the mocked camera can
+# render fake frames that track the mocked stage position. Only used in mocked
+# mode, and only to bake the geometry cache the first time; frames are then
+# rasterised with Pillow (base.txt). See mocked_hardware/mocked_dxf_scene.py.
+ezdxf>=1.1

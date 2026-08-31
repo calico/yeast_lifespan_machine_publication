@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YLM Lifespan Viewer</title>
+<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+<style>
+  :root {
+    --green: #4eae49;
+    --green-dark: #3d8a39;
+    --bg: #f8f9fa;
+    --border: #dee2e6;
+    --text: #212529;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); font-size: 14px; color: var(--text); background: var(--bg); }
+
+  .header {
+    background: var(--green); color: white;
+    padding: 12px 20px; font-size: 22px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .header-title { flex: 1; text-align: center; }
+  .header-nav { display: flex; gap: 12px; font-size: 14px; font-weight: 400; }
+  .header-nav a { color: rgba(255,255,255,0.8); text-decoration: none; }
+  .header-nav a:hover { color: white; }
+
+  /* Main two-panel layout with resizable divider */
+  .main {
+    display: flex; padding: 16px; max-width: 1800px; margin: 0 auto; gap: 0;
+    min-height: calc(100vh - 56px); /* fill below header, can grow taller */
+  }
+  .image-panel {
+    display: flex; flex-direction: column; gap: 8px;
+    overflow: visible; min-width: 200px;
+    flex: 0 0 45%;
+    padding-right: 8px;
+  }
+  .prediction-panel {
+    flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px;
+    overflow: visible;
+    padding-left: 8px;
+  }
+
+  /* Panel resize handle */
+  .panel-resizer {
+    width: 8px; cursor: col-resize; background: var(--border);
+    border-radius: 4px; flex-shrink: 0; transition: background 0.15s;
+    position: relative;
+  }
+  .panel-resizer:hover, .panel-resizer.active { background: var(--green); }
+  .panel-resizer::after {
+    content: '\2807'; position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%); color: #999; font-size: 14px;
+  }
+  .panel-resizer:hover::after, .panel-resizer.active::after { color: white; }
+
+  .section { background: white; border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+  .section-title { font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+
+  /* Canvas — fills available width, height based on image aspect ratio */
+  .image-wrapper { flex: 1; display: flex; align-items: start; justify-content: center; overflow: visible; }
+  #image-canvas { background: #000; cursor: crosshair; display: block; width: 100%; }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
+  .controls label { font-size: 13px; font-weight: 500; margin-right: 4px; }
+
+  .btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .btn-group button {
+    border: none; background: white; padding: 6px 14px; cursor: pointer;
+    font-size: 13px; border-right: 1px solid var(--border); transition: background 0.15s;
+  }
+  .btn-group button:last-child { border-right: none; }
+  .btn-group button.active { background: var(--green); color: white; }
+  .btn-group button:hover:not(.active) { background: #e9ecef; }
+
+  .action-btn {
+    padding: 6px 14px; border: none; border-radius: 4px;
+    cursor: pointer; font-size: 13px; font-weight: 500; transition: background 0.15s;
+  }
+  .action-btn.primary { background: var(--green); color: white; }
+  .action-btn.primary:hover { background: var(--green-dark); }
+  .action-btn.secondary { background: #e9ecef; color: var(--text); }
+  .action-btn.secondary:hover { background: #dee2e6; }
+  .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Slider */
+  .slider-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--green); }
+  .slider-row .slider-val { font-size: 13px; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Loading */
+  .loading-overlay {
+    display: none; position: absolute; inset: 0; z-index: 10;
+    background: rgba(255,255,255,0.75);
+    align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+  }
+  .loading-overlay.active { display: flex; }
+  .loading-overlay .spinner {
+    width: 28px; height: 28px; border: 3px solid var(--border);
+    border-top-color: var(--green); border-radius: 50%; animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loadable { position: relative; }
+
+  /* Prediction plot — fills panel */
+  .pred-wrapper { flex: 1; display: flex; flex-direction: column; }
+  .pred-wrapper .section { flex: 1; display: flex; flex-direction: column; }
+  #prediction-plot { width: 100%; flex: 1; min-height: 200px; }
+
+  /* Metadata table */
+  .meta-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .meta-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); }
+  .meta-table td:first-child { font-weight: 600; white-space: nowrap; width: 1%; color: #555; }
+
+  .status-bar { font-size: 12px; color: #666; padding: 4px 0; }
+
+  /* Catcher ID entry form */
+  .catcher-entry {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: calc(100vh - 56px);
+    gap: 16px;
+  }
+  .catcher-entry h2 {
+    font-size: 24px;
+    color: #555;
+    margin-bottom: 8px;
+  }
+  .catcher-entry-form {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .catcher-entry input[type=number] {
+    padding: 10px 16px;
+    font-size: 16px;
+    border: 2px solid var(--border);
+    border-radius: 6px;
+    width: 200px;
+    transition: border-color 0.2s;
+  }
+  .catcher-entry input[type=number]:focus {
+    outline: none;
+    border-color: var(--green);
+  }
+  .catcher-entry .go-btn {
+    padding: 10px 24px;
+    font-size: 16px;
+    background: var(--green);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.2s;
+  }
+  .catcher-entry .go-btn:hover {
+    background: var(--green-dark);
+  }
+
+  @media (max-width: 900px) {
+    .main { flex-direction: column; height: auto; }
+    .image-panel, .prediction-panel { flex: none; }
+    .panel-resizer { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title" id="page-title">YLM Catcher Viewer</div>
+  <nav class="header-nav">
+    <a href="index.html">Home</a>
+    <a href="experiment.html">Experiments</a>
+    <a href="summary.html">Summary</a>
+    <a href="survival.html">Survival</a>
+  </nav>
+</div>
+
+<div class="main">
+  <!-- Left: Image Panel -->
+  <div class="image-panel" id="image-panel">
+    <div class="image-wrapper loadable" id="image-section">
+      <canvas id="image-canvas"></canvas>
+      <div class="loading-overlay" id="image-loading">
+        <div class="spinner"></div><span>Loading image...</span>
+      </div>
+    </div>
+
+    <!-- Playback controls -->
+    <div class="controls">
+      <button class="action-btn secondary" id="btn-jump-back" title="-8 frames">&laquo; 8</button>
+      <button class="action-btn secondary" id="btn-back" title="-1 frame">&lt;</button>
+      <button class="action-btn primary" id="btn-play">&#9654; Play</button>
+      <button class="action-btn secondary" id="btn-next" title="+1 frame">&gt;</button>
+      <button class="action-btn secondary" id="btn-jump-next" title="+8 frames">8 &raquo;</button>
+    </div>
+
+    <!-- Frame slider -->
+    <div class="slider-row">
+      <label>Frame</label>
+      <input type="range" id="frame-slider" min="0" max="0" value="0">
+      <span class="slider-val" id="frame-val">0</span>
+    </div>
+
+    <!-- Channel / Z-slice -->
+    <div class="controls">
+      <label>Channel:</label>
+      <div class="btn-group" id="channel-group"></div>
+    </div>
+    <div class="controls">
+      <label>Z-slice:</label>
+      <div class="btn-group" id="z-group"></div>
+    </div>
+
+    <!-- Per-channel brightness -->
+    <div id="brightness-controls"></div>
+
+    <!-- Segmentation toggle -->
+    <div class="controls">
+      <label>Segmentation:</label>
+      <div class="btn-group" id="seg-toggle">
+        <button class="active" data-value="off">OFF</button>
+        <button data-value="on">ON</button>
+      </div>
+    </div>
+
+    <!-- Download animation -->
+    <div class="controls">
+      <button class="action-btn secondary" id="btn-download-gif">Download GIF</button>
+      <button class="action-btn secondary" id="btn-download-mp4">Download MP4</button>
+      <span id="download-status" style="font-size:12px; color:#888"></span>
+    </div>
+  </div>
+
+  <!-- Resizer -->
+  <div class="panel-resizer" id="panel-resizer"></div>
+
+  <!-- Right: Prediction Plot -->
+  <div class="prediction-panel">
+    <div class="pred-wrapper loadable">
+      <div class="section">
+        <div class="section-title">Lifespan Predictions</div>
+        <div id="prediction-plot"></div>
+      </div>
+      <div class="loading-overlay" id="pred-loading">
+        <div class="spinner"></div><span>Loading predictions...</span>
+      </div>
+    </div>
+
+    <!-- Metadata table -->
+    <div class="section" id="metadata-section" style="display:none;">
+      <div class="section-title">Catcher Metadata</div>
+      <table class="meta-table" id="metadata-table"></table>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = (() => {
+  const param = new URLSearchParams(location.search).get('api');
+  if (param) { localStorage.setItem('ylm_api', param); return param; }
+  const stored = localStorage.getItem('ylm_api');
+  if (stored) return stored;
+  // Local dev: separate static server (8010) → API (8006).
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    return `${location.protocol}//${location.hostname}:8006`;
+  }
+  // Cloud: FastAPI serves this page; Ingress routes /api/* same-origin.
+  return '';
+})();
+const catcherId = parseInt(new URLSearchParams(location.search).get('catcher_id') || '0');
+
+const state = {
+  frame: 0,
+  channel: 0,
+  zSlice: 0,
+  zProject: false,
+  brightnessPerChannel: [],  // per-channel brightness values (0 = auto)
+  maxBrightness: 65535,
+  shape: [0, 0, 0, 0, 0],
+  channelNames: [],
+  playing: false,
+  playInterval: null,
+  showSegmentation: false,
+  predictions: [],
+};
+
+const dom = {
+  canvas: document.getElementById('image-canvas'),
+  frameSlider: document.getElementById('frame-slider'),
+  frameVal: document.getElementById('frame-val'),
+  brightnessControls: document.getElementById('brightness-controls'),
+  channelGroup: document.getElementById('channel-group'),
+  zGroup: document.getElementById('z-group'),
+  playBtn: document.getElementById('btn-play'),
+  predPlot: document.getElementById('prediction-plot'),
+  title: document.getElementById('page-title'),
+  imagePanel: document.getElementById('image-panel'),
+  resizer: document.getElementById('panel-resizer'),
+};
+
+const ctx = dom.canvas.getContext('2d');
+const offscreenImg = new Image();
+
+// -- Catcher ID Entry Form --
+function showCatcherEntry() {
+  dom.title.textContent = 'YLM Catcher Viewer';
+  const main = document.querySelector('.main');
+  main.innerHTML = `
+    <div class="catcher-entry">
+      <h2>Enter Catcher ID</h2>
+      <div class="catcher-entry-form">
+        <input type="number" id="catcher-id-input" placeholder="Catcher ID" min="1" step="1" autofocus>
+        <button class="go-btn" id="go-btn">Go</button>
+      </div>
+    </div>
+  `;
+
+  const input = document.getElementById('catcher-id-input');
+  const goBtn = document.getElementById('go-btn');
+
+  function navigate() {
+    const id = parseInt(input.value);
+    if (id && id > 0) {
+      const params = new URLSearchParams(location.search);
+      params.set('catcher_id', id);
+      window.location.search = params.toString();
+    }
+  }
+
+  goBtn.addEventListener('click', navigate);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') navigate();
+  });
+}
+
+// -- API helper --
+async function apiFetch(path) {
+  const resp = await fetch(`${API_BASE}${path}`);
+  if (!resp.ok) throw new Error(`API error: ${resp.status} ${resp.statusText}`);
+  return resp.json();
+}
+
+function showLoading(id) { document.getElementById(id).classList.add('active'); }
+function hideLoading(id) { document.getElementById(id).classList.remove('active'); }
+
+// -- Panel resizer --
+(function initResizer() {
+  let startX, startWidth;
+  const main = document.querySelector('.main');
+
+  dom.resizer.addEventListener('mousedown', e => {
+    e.preventDefault();
+    startX = e.clientX;
+    startWidth = dom.imagePanel.getBoundingClientRect().width;
+    dom.resizer.classList.add('active');
+    document.addEventListener('mousemove', onDrag);
+    document.addEventListener('mouseup', onStop);
+  });
+
+  function onDrag(e) {
+    const dx = e.clientX - startX;
+    const mainWidth = main.getBoundingClientRect().width;
+    const newWidth = Math.max(200, Math.min(mainWidth - 200, startWidth + dx));
+    dom.imagePanel.style.flex = `0 0 ${newWidth}px`;
+    resizeCanvas();
+    Plotly.Plots.resize(dom.predPlot);
+  }
+
+  function onStop() {
+    dom.resizer.classList.remove('active');
+    document.removeEventListener('mousemove', onDrag);
+    document.removeEventListener('mouseup', onStop);
+  }
+})();
+
+// -- Initialization --
+async function init() {
+  if (!catcherId) {
+    showCatcherEntry();
+    return;
+  }
+
+  showLoading('image-loading');
+  showLoading('pred-loading');
+
+  try {
+    const info = await apiFetch(`/api/viewer/catcher/${catcherId}/info`);
+    state.shape = info.shape;
+    state.channelNames = info.channel_names;
+    state.maxBrightness = info.max_brightness;
+
+    dom.title.textContent = `${info.experiment_name}  |  ${info.catcher_name}`;
+    document.title = `Viewer: ${info.catcher_name}`;
+
+    // Configure sliders
+    const nFrames = state.shape[0];
+    dom.frameSlider.max = nFrames - 1;
+
+    // Build channel buttons
+    buildBtnGroup(dom.channelGroup, state.channelNames, 0, idx => {
+      state.channel = idx;
+      loadFrame();
+    });
+
+    // Build per-channel brightness controls
+    buildBrightnessControls(state.channelNames, state.maxBrightness);
+
+    // Build z-slice buttons (with a "Max" button at the end for max-z-projection)
+    const nZ = state.shape[1];
+    const zLabels = Array.from({ length: nZ }, (_, i) => `z${i}`).concat(['Max']);
+    buildBtnGroup(dom.zGroup, zLabels, 0, idx => {
+      if (idx === nZ) {
+        state.zProject = true;
+      } else {
+        state.zProject = false;
+        state.zSlice = idx;
+      }
+      loadFrame();
+    });
+
+    // Canvas sizing
+    resizeCanvas();
+
+    // Load metadata, predictions, + first frame in parallel
+    const metaPromise = loadMetadata();
+    const predPromise = loadPredictions();
+    await loadFrame();
+    await predPromise;
+    await metaPromise;
+  } catch (e) {
+    console.error('Init failed:', e);
+    dom.title.textContent = `Error: ${e.message}`;
+  }
+
+  hideLoading('image-loading');
+  hideLoading('pred-loading');
+}
+
+// -- Canvas sizing (fills panel width, height matches image aspect ratio) --
+function resizeCanvas() {
+  const wrapper = document.getElementById('image-section');
+  const width = wrapper.clientWidth;
+
+  // Calculate height based on image aspect ratio if available
+  let height = width; // default to square
+  if (offscreenImg.complete && offscreenImg.naturalWidth > 0 && offscreenImg.naturalHeight > 0) {
+    const aspectRatio = offscreenImg.naturalHeight / offscreenImg.naturalWidth;
+    height = width * aspectRatio;
+  }
+
+  dom.canvas.width = width;
+  dom.canvas.height = height;
+
+  if (offscreenImg.complete && offscreenImg.naturalWidth) {
+    drawFrame();
+  }
+}
+
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  Plotly.Plots.resize(dom.predPlot);
+});
+
+// -- Frame loading --
+function frameUrl() {
+  const seg = state.showSegmentation ? '&segmentation=true' : '';
+  const proj = state.zProject ? '&z_project=true' : '';
+  const br = state.brightnessPerChannel[state.channel] ?? state.maxBrightness;
+  return `${API_BASE}/api/viewer/catcher/${catcherId}/frame?t=${state.frame}&z=${state.zSlice}&c=${state.channel}&brightness=${br}${seg}${proj}`;
+}
+
+function loadFrame() {
+  return new Promise(resolve => {
+    offscreenImg.onload = () => {
+      resizeCanvas(); // Update canvas dimensions to match image aspect ratio
+      drawFrame();
+      resolve();
+    };
+    offscreenImg.onerror = () => {
+      ctx.clearRect(0, 0, dom.canvas.width, dom.canvas.height);
+      ctx.fillStyle = '#f8d7da';
+      ctx.fillRect(0, 0, dom.canvas.width, dom.canvas.height);
+      ctx.fillStyle = '#721c24';
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Failed to load image', dom.canvas.width / 2, dom.canvas.height / 2 - 10);
+      ctx.font = '12px sans-serif';
+      ctx.fillText('The image data may not be available.', dom.canvas.width / 2, dom.canvas.height / 2 + 10);
+      ctx.textAlign = 'start';
+      resolve();
+    };
+    offscreenImg.src = frameUrl();
+  });
+}
+
+function drawFrame() {
+  ctx.clearRect(0, 0, dom.canvas.width, dom.canvas.height);
+  ctx.drawImage(offscreenImg, 0, 0, dom.canvas.width, dom.canvas.height);
+  updateFrameMarker();
+}
+
+// -- Predictions --
+async function loadPredictions() {
+  try {
+    state.predictions = await apiFetch(`/api/viewer/catcher/${catcherId}/predictions`);
+    plotPredictions();
+  } catch (e) {
+    console.error('Failed to load predictions:', e);
+  }
+}
+
+function plotPredictions() {
+  const traces = [];
+  const EVENT_COLORS = {
+    'Death': '#333333',
+    'Washout': '#d62728',
+    'Washout/Death': '#d62728',
+  };
+  const Y_HEIGHT = 10;
+
+  for (const pred of state.predictions) {
+    const frames = [];
+    for (let f = pred.frame_start; f < pred.frame_stop; f++) frames.push(f);
+
+    // Age diff trace — include age_at_frame in customdata for hover
+    const ages = pred.age_at_frame;
+    traces.push({
+      x: frames,
+      y: pred.age_at_frame_diff,
+      customdata: ages,
+      mode: 'lines',
+      opacity: pred.score,
+      line: { color: EVENT_COLORS[pred.event_type] || '#999', width: 1.5 },
+      name: `#${pred.prediction_id} ${pred.event_type}`,
+      hovertemplate:
+        `Prediction #${pred.prediction_id}<br>` +
+        `Frame: %{x}<br>` +
+        `Age: %{customdata}<br>` +
+        `Event: ${pred.event_type}<br>` +
+        `Score: ${pred.score.toFixed(2)}<br>` +
+        `Z: ${pred.z}<extra></extra>`,
+      showlegend: false,
+    });
+
+    // Start marker (green)
+    const pn = pred.plot_number;
+    traces.push({
+      x: [pred.frame_start, pred.frame_start],
+      y: [Y_HEIGHT * pn, Y_HEIGHT * (pn + 1)],
+      mode: 'lines',
+      line: { color: 'green', width: 1 },
+      showlegend: false,
+      hoverinfo: 'skip',
+    });
+
+    // Event marker at frame_stop (red for washout, black for death)
+    const eventColor = (pred.event_type === 'Death') ? 'black' : 'red';
+    traces.push({
+      x: [pred.frame_stop, pred.frame_stop],
+      y: [Y_HEIGHT * pn, Y_HEIGHT * (pn + 1)],
+      mode: 'lines',
+      line: { color: eventColor, width: 2 },
+      showlegend: false,
+      hoverinfo: 'skip',
+    });
+  }
+
+  // Frame marker (vertical dashed blue line)
+  const yMax = Y_HEIGHT * (state.predictions.length || 1);
+  traces.push({
+    x: [state.frame, state.frame],
+    y: [0, yMax],
+    mode: 'lines',
+    line: { color: 'blue', width: 1, dash: 'dash' },
+    showlegend: false,
+    hoverinfo: 'skip',
+    name: '_frame_marker',
+  });
+
+  const layout = {
+    title: { text: 'Lifespan Predictions', font: { size: 14 } },
+    xaxis: { title: 'Frame', range: [0, state.shape[0]] },
+    yaxis: { range: [0, yMax], showticklabels: false },
+    margin: { l: 30, r: 20, t: 40, b: 40 },
+    hovermode: 'closest',
+    showlegend: false,
+  };
+
+  Plotly.newPlot(dom.predPlot, traces, layout, {
+    responsive: true,
+    modeBarButtonsToRemove: ['toImage'],
+    modeBarButtonsToAdd: [
+      {
+        name: 'Download SVG',
+        icon: Plotly.Icons.camera,
+        click: gd => Plotly.downloadImage(gd, { format: 'svg', filename: `predictions_catcher_${catcherId}` }),
+      },
+      {
+        name: 'Download PNG',
+        icon: Plotly.Icons.camera,
+        click: gd => Plotly.downloadImage(gd, { format: 'png', width: 1200, height: 800, filename: `predictions_catcher_${catcherId}` }),
+      },
+    ],
+  });
+
+  // Click on prediction plot to seek to frame
+  dom.predPlot.on('plotly_click', data => {
+    if (data.points && data.points.length) {
+      const x = Math.round(data.points[0].x);
+      setFrame(x);
+    }
+  });
+}
+
+function updateFrameMarker() {
+  const markerIdx = dom.predPlot.data
+    ? dom.predPlot.data.findIndex(t => t.name === '_frame_marker')
+    : -1;
+  if (markerIdx >= 0) {
+    Plotly.restyle(dom.predPlot, {
+      x: [[state.frame, state.frame]],
+    }, [markerIdx]);
+  }
+}
+
+// -- Frame navigation --
+function setFrame(f) {
+  f = Math.max(0, Math.min(f, parseInt(dom.frameSlider.max)));
+  state.frame = f;
+  dom.frameSlider.value = f;
+  dom.frameVal.textContent = f;
+  loadFrame();
+}
+
+// Slider
+dom.frameSlider.addEventListener('input', () => {
+  setFrame(parseInt(dom.frameSlider.value));
+});
+
+// Per-channel brightness controls builder
+let brightnessTimeout = null;
+function buildBrightnessControls(channelNames, maxBrightness) {
+  const container = dom.brightnessControls;
+  container.innerHTML = '';
+  // Default fluorescence channels (idx > 0) on 16-bit images to 1000 for
+  // sensible initial contrast; first channel and 8-bit images keep full range.
+  const is16bit = maxBrightness > 255;
+  state.brightnessPerChannel = channelNames.map(
+    (_, idx) => (is16bit && idx > 0) ? 1000 : maxBrightness
+  );
+
+  channelNames.forEach((name, idx) => {
+    const initial = state.brightnessPerChannel[idx];
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    row.style.marginBottom = '4px';
+
+    const label = document.createElement('label');
+    label.textContent = name;
+    label.style.minWidth = '50px';
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '1';
+    slider.max = String(maxBrightness);
+    slider.value = String(initial);
+    slider.id = `brightness-slider-${idx}`;
+
+    const valInput = document.createElement('input');
+    valInput.type = 'number';
+    valInput.className = 'slider-val';
+    valInput.min = '1';
+    valInput.max = String(maxBrightness);
+    valInput.step = '1';
+    valInput.value = String(initial);
+    valInput.id = `brightness-val-${idx}`;
+    valInput.style.cssText = 'width:64px; padding:1px 3px; font-size:12px; text-align:right; font-variant-numeric:tabular-nums;';
+
+    const autoLabel = document.createElement('label');
+    autoLabel.style.cssText = 'min-width:auto; margin-left:6px; font-size:12px; cursor:pointer; user-select:none';
+    const autoChk = document.createElement('input');
+    autoChk.type = 'checkbox';
+    autoChk.style.cssText = 'margin-right:3px; accent-color:var(--green,#4eae49); vertical-align:middle';
+    autoChk.id = `brightness-auto-${idx}`;
+    autoLabel.appendChild(autoChk);
+    autoLabel.appendChild(document.createTextNode('Auto'));
+
+    const applyValue = (raw, source) => {
+      let v = parseInt(raw);
+      if (isNaN(v)) return;
+      v = Math.max(1, Math.min(maxBrightness, v));
+      state.brightnessPerChannel[idx] = v;
+      if (source !== 'slider') slider.value = String(v);
+      if (source !== 'input') valInput.value = String(v);
+      autoChk.checked = false;
+      clearTimeout(brightnessTimeout);
+      if (state.channel === idx) brightnessTimeout = setTimeout(() => loadFrame(), 150);
+    };
+
+    slider.addEventListener('input', () => applyValue(slider.value, 'slider'));
+    valInput.addEventListener('change', () => applyValue(valInput.value, 'input'));
+
+    autoChk.addEventListener('change', () => {
+      if (autoChk.checked) {
+        state.brightnessPerChannel[idx] = 0;
+        slider.disabled = true;
+        valInput.disabled = true;
+      } else {
+        state.brightnessPerChannel[idx] = parseInt(slider.value);
+        slider.disabled = false;
+        valInput.disabled = false;
+      }
+      if (state.channel === idx) loadFrame();
+    });
+
+    row.appendChild(label);
+    row.appendChild(slider);
+    row.appendChild(valInput);
+    row.appendChild(autoLabel);
+    container.appendChild(row);
+  });
+}
+
+// Playback buttons
+document.getElementById('btn-jump-back').addEventListener('click', () => setFrame(state.frame - 8));
+document.getElementById('btn-back').addEventListener('click', () => setFrame(state.frame - 1));
+document.getElementById('btn-next').addEventListener('click', () => setFrame(state.frame + 1));
+document.getElementById('btn-jump-next').addEventListener('click', () => setFrame(state.frame + 8));
+
+// Play/pause
+dom.playBtn.addEventListener('click', () => {
+  if (state.playing) {
+    clearInterval(state.playInterval);
+    state.playing = false;
+    dom.playBtn.innerHTML = '&#9654; Play';
+  } else {
+    state.playing = true;
+    dom.playBtn.innerHTML = '&#10074;&#10074; Pause';
+    state.playInterval = setInterval(() => {
+      let next = state.frame + 1;
+      if (next > parseInt(dom.frameSlider.max)) next = 0;
+      setFrame(next);
+    }, 100);
+  }
+});
+
+// Scroll to animate
+dom.canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const dir = e.deltaY < 0 ? 1 : -1;
+  setFrame(state.frame + dir);
+}, { passive: false });
+
+// Helper to build contrast parameters for all channels
+function buildContrastParams() {
+  const params = new URLSearchParams();
+  state.channelNames.forEach((name, idx) => {
+    // Strip "idx-" prefix (e.g. "0-BF" -> "BF")
+    const chName = name.includes('-') ? name.split('-').slice(1).join('-') : name;
+
+    const autoChk = document.getElementById(`brightness-auto-${idx}`);
+    if (autoChk && autoChk.checked) {
+      // For auto mode, don't send params - backend will auto-range to timeseries min/max
+      return;
+    }
+    // For manual mode, send the specific brightness value
+    const val = state.brightnessPerChannel[idx];
+    params.append(`${chName}_min`, '0');
+    params.append(`${chName}_max`, String(val));
+  });
+  return params;
+}
+
+// Download GIF
+document.getElementById('btn-download-gif').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-download-gif');
+  const mp4Btn = document.getElementById('btn-download-mp4');
+  const status = document.getElementById('download-status');
+  btn.disabled = true;
+  mp4Btn.disabled = true;
+  status.textContent = 'Generating GIF (this may take a minute)...';
+  try {
+    const params = buildContrastParams();
+    const resp = await fetch(`${API_BASE}/api/viewer/catcher/${catcherId}/animation?${params.toString()}`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `catcher_${catcherId}.gif`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    status.textContent = 'Done!';
+    setTimeout(() => { status.textContent = ''; }, 3000);
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+    mp4Btn.disabled = false;
+  }
+});
+
+// Download MP4
+document.getElementById('btn-download-mp4').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-download-mp4');
+  const gifBtn = document.getElementById('btn-download-gif');
+  const status = document.getElementById('download-status');
+  btn.disabled = true;
+  gifBtn.disabled = true;
+  status.textContent = 'Generating MP4 (this may take a minute)...';
+  try {
+    const params = buildContrastParams();
+    params.append('format', 'mp4');
+    const resp = await fetch(`${API_BASE}/api/viewer/catcher/${catcherId}/animation?${params.toString()}`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `catcher_${catcherId}.mp4`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    status.textContent = 'Done!';
+    setTimeout(() => { status.textContent = ''; }, 3000);
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+    gifBtn.disabled = false;
+  }
+});
+
+// Segmentation toggle
+(function initSegToggle() {
+  const btns = document.querySelectorAll('#seg-toggle button');
+  btns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.showSegmentation = (btn.dataset.value === 'on');
+      loadFrame();
+    });
+  });
+})();
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); setFrame(state.frame + 1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); setFrame(state.frame - 1); }
+  if (e.key === ' ') { e.preventDefault(); dom.playBtn.click(); }
+});
+
+// -- Metadata --
+async function loadMetadata() {
+  try {
+    const meta = await apiFetch(`/api/viewer/catcher/${catcherId}/metadata`);
+    const rows = [
+      ['Experiment', meta.experiment_name],
+      ['Catcher', meta.catcher_name],
+      ['Strain', meta.strain_name],
+      ['Genotype', meta.genotype],
+      ['Media', meta.media],
+      ['Position', meta.position_number],
+      ['Channel', meta.channel_number],
+      ['Date Created', meta.date_created],
+      ['Processor', meta.processor_version],
+    ];
+    if (meta.failed) rows.push(['Status', 'FAILED']);
+
+    const table = document.getElementById('metadata-table');
+    table.innerHTML = rows
+      .filter(([, v]) => v != null && v !== '')
+      .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
+      .join('');
+    document.getElementById('metadata-section').style.display = '';
+  } catch (e) {
+    console.error('Failed to load metadata:', e);
+  }
+}
+
+// -- Helpers --
+function buildBtnGroup(container, labels, activeIdx, onChange) {
+  container.innerHTML = '';
+  labels.forEach((label, i) => {
+    const btn = document.createElement('button');
+    btn.textContent = label;
+    if (i === activeIdx) btn.classList.add('active');
+    btn.addEventListener('click', () => {
+      container.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      onChange(i);
+    });
+    container.appendChild(btn);
+  });
+}
+
+// -- Start --
+init();
+</script>
+</body>
+</html>

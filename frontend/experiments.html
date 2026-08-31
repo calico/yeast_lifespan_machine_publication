@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Experiments · Yeast Lifespan Machine</title>
+  <style>
+    :root {
+      --primary: #30BC5B;
+      --primary-dark: #28A049;
+      --secondary-dark: #ff8c00;
+      --success: #30BC5B;
+      --warning: #FFAA00;
+      --danger: #ef4444;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'FF Mark', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #30BC5B 0%, #28A049 50%, #1e7a35 100%);
+      min-height: 100vh; color: var(--text); padding: 2rem;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 1.5rem; color: white; }
+    h1 { font-size: 2.25rem; font-weight: 900; letter-spacing: -0.5px; text-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+    .subtitle { opacity: 0.9; font-weight: 300; margin-top: 0.25rem; }
+    a.back { color: white; text-decoration: underline; font-size: 0.9rem; }
+    .panel {
+      background: var(--card-bg); border-radius: 12px; padding: 1.25rem 1.5rem;
+      box-shadow: var(--shadow-lg); margin-bottom: 1.25rem;
+    }
+    .panel h3 { font-size: 1.1rem; font-weight: 800; margin-bottom: 0.75rem; }
+    .toolbar { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+    .toolbar input {
+      flex: 1; min-width: 220px; padding: 0.55rem 0.75rem;
+      border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem;
+    }
+    .muted { color: var(--text-muted); font-size: 0.85rem; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      text-align: left; font-size: 0.75rem; text-transform: uppercase;
+      letter-spacing: 0.5px; color: var(--text-muted); padding: 0.6rem 0.75rem;
+      border-bottom: 2px solid var(--border); position: sticky; top: 0; background: var(--card-bg);
+    }
+    tbody td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border); font-size: 0.92rem; vertical-align: middle; }
+    tbody tr:hover { background: var(--bg); }
+    .exp-name { font-weight: 700; }
+    .badge {
+      display: inline-block; padding: 0.2rem 0.6rem; border-radius: 6px;
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .badge-ok { background: #d1f4dd; color: var(--primary-dark); }
+    .badge-no { background: #fee2e2; color: var(--danger); }
+    .badge-run { background: #fff3cd; color: var(--secondary-dark); }
+    .badge-fail { background: #fee2e2; color: var(--danger); }
+    .badge-idle { background: #e2e8f0; color: var(--text-muted); }
+    button.trigger {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white; border: none; border-radius: 8px; padding: 0.45rem 0.9rem;
+      font-weight: 700; font-size: 0.85rem; cursor: pointer;
+    }
+    button.trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+    .run-status { margin-left: 0.6rem; font-size: 0.82rem; }
+    .jobs { display: grid; gap: 0.5rem; }
+    .job {
+      display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem;
+      background: var(--bg); border-radius: 8px; border-left: 3px solid var(--warning);
+    }
+    .job .grow { flex: 1; }
+    .job code { font-family: 'Monaco','Menlo',monospace; font-size: 0.8rem; color: var(--text-muted); }
+    .job a { color: var(--secondary-dark); font-weight: 600; text-decoration: none; font-size: 0.85rem; }
+    .notice { color: var(--danger); font-size: 0.85rem; }
+    .spin { color: white; text-align: center; padding: 2rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🧫 Experiments</h1>
+      <p class="subtitle">All experiments in the database — trigger &amp; monitor processing</p>
+      <p style="margin-top:0.5rem"><a class="back" href="index.html">← Back to home</a></p>
+    </header>
+
+    <!-- Active jobs -->
+    <div class="panel">
+      <h3>Active &amp; recent jobs</h3>
+      <div id="jobs" class="jobs"><p class="muted">No jobs yet.</p></div>
+      <p id="pipeline-note" class="notice" style="display:none"></p>
+    </div>
+
+    <!-- Experiments table -->
+    <div class="panel">
+      <div class="toolbar" style="margin-bottom:1rem">
+        <input id="filter" type="text" placeholder="Filter by name, instrument, or email…" />
+        <span id="count" class="muted"></span>
+      </div>
+      <div id="table-wrap">
+        <p class="muted">Loading experiments…</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── API base discovery ────────────────────────────────────────────
+    const params = new URLSearchParams(location.search);
+    const isLocalhost = ["localhost", "127.0.0.1"].includes(location.hostname);
+    const MAIN_API = (params.get("api")
+      || (isLocalhost ? `${location.protocol}//${location.hostname}:8006` : "")).replace(/\/$/, "");
+    const PIPELINE_API = (params.get("pipeline")
+      || (isLocalhost ? `${location.protocol}//${location.hostname}:8012` : "")).replace(/\/$/, "");
+
+    let experiments = [];           // rows from /api/summary/experiments
+    let runsByExp = new Map();      // experiment_name -> latest *process* run
+    let cvRunsByExp = new Map();    // experiment_name -> latest *cv* run
+    let statsRunsByExp = new Map(); // experiment_name -> latest *image_statistics* run
+    let filterText = "";
+
+    const enc = encodeURIComponent;
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    // ── Load experiments ──────────────────────────────────────────────
+    async function loadExperiments() {
+      const wrap = document.getElementById("table-wrap");
+      try {
+        const resp = await fetch(`${MAIN_API}/api/summary/experiments`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        experiments = await resp.json();
+        renderTable();
+      } catch (e) {
+        wrap.innerHTML = `<p class="notice">Failed to load experiments from ${esc(MAIN_API)}/api/summary/experiments — ${esc(e.message)}</p>`;
+      }
+    }
+
+    function statusBadge(run) {
+      if (!run) return `<span class="badge badge-idle">not processed</span>`;
+      const s = run.status;
+      if (s === "running") return `<span class="badge badge-run">running…</span>`;
+      if (s === "succeeded") return `<span class="badge badge-ok">succeeded</span>`;
+      if (s === "failed" || s === "crashed") return `<span class="badge badge-fail">${esc(s)}</span>`;
+      return `<span class="badge badge-idle">${esc(s || "")}</span>`;
+    }
+
+    function processingCell(exp) {
+      if (exp.processed) return `<span class="badge badge-ok">processed</span>`;
+      const run = runsByExp.get(exp.name);
+      const active = run && run.status === "running";
+      // Processing needs channel-layout metadata (media/strain per channel),
+      // entered on the setup page. Gate the trigger on it.
+      const noMeta = exp.has_metadata === false;
+      const disabled = active || noMeta;
+      const title = noMeta
+        ? "Enter channel-layout metadata on the setup page before processing"
+        : "";
+      const btn = `<button class="trigger" data-exp="${esc(exp.name)}" ${disabled ? "disabled" : ""} title="${esc(title)}">Trigger processing</button>`;
+      const logLink = run ? ` <a href="${PIPELINE_API}/runs/${enc(run.run_id)}/log" target="_blank" style="font-size:0.8rem">log</a>` : "";
+      const metaNote = noMeta
+        ? ` <span class="notice" style="font-size:0.8rem">⚠ needs metadata (setup page)</span>`
+        : "";
+      return `${btn}<span class="run-status">${statusBadge(run)}${logLink}${metaNote}</span>`;
+    }
+
+    function cvCell(exp) {
+      // CV runs against the catchers produced by processing, so it only makes
+      // sense once the experiment is processed.
+      if (!exp.processed) {
+        return `<span class="muted" style="font-size:0.85rem">process first</span>`;
+      }
+      const run = cvRunsByExp.get(exp.name);
+      const active = run && run.status === "running";
+      const btn = `<button class="trigger" data-cv="${esc(exp.name)}" ${active ? "disabled" : ""}>Run CV</button>`;
+      const logLink = run ? ` <a href="${PIPELINE_API}/runs/${enc(run.run_id)}/log" target="_blank" style="font-size:0.8rem">log</a>` : "";
+      const badge = run ? statusBadge(run) : `<span class="badge badge-idle">not run</span>`;
+      return `${btn}<span class="run-status">${badge}${logLink}</span>`;
+    }
+
+    function statsCell(exp) {
+      // Image statistics read each catcher's processed stack + its CV
+      // segmentation mask, so processing (and CV, for the masks) must run first.
+      if (!exp.processed) {
+        return `<span class="muted" style="font-size:0.85rem">process first</span>`;
+      }
+      const run = statsRunsByExp.get(exp.name);
+      const active = run && run.status === "running";
+      const btn = `<button class="trigger" data-stats="${esc(exp.name)}" ${active ? "disabled" : ""} title="Uses CV segmentation masks — run CV first">Image stats</button>`;
+      const logLink = run ? ` <a href="${PIPELINE_API}/runs/${enc(run.run_id)}/log" target="_blank" style="font-size:0.8rem">log</a>` : "";
+      const badge = run ? statusBadge(run) : `<span class="badge badge-idle">not run</span>`;
+      return `${btn}<span class="run-status">${badge}${logLink}</span>`;
+    }
+
+    function renderTable() {
+      const wrap = document.getElementById("table-wrap");
+      const rows = experiments.filter((e) => {
+        if (!filterText) return true;
+        const hay = `${e.name} ${e.instrument || ""} ${e.owner_email || ""}`.toLowerCase();
+        return hay.includes(filterText);
+      });
+      document.getElementById("count").textContent =
+        `${rows.length} of ${experiments.length} experiments`;
+
+      if (!rows.length) { wrap.innerHTML = `<p class="muted">No experiments match.</p>`; return; }
+
+      wrap.innerHTML = `
+        <div style="overflow:auto; max-height:70vh">
+        <table>
+          <thead><tr>
+            <th>Experiment</th><th>Instrument</th><th>User email</th>
+            <th>Acquired</th><th>Processing</th><th>CV</th><th>Image stats</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map((e) => `
+              <tr data-exp="${esc(e.name)}">
+                <td class="exp-name">${esc(e.name)}</td>
+                <td>${esc(e.instrument || "—")}</td>
+                <td>${esc(e.owner_email || "—")}</td>
+                <td>${e.acquired
+                    ? '<span class="badge badge-ok">yes</span>'
+                    : '<span class="badge badge-no">no</span>'}</td>
+                <td class="proc-cell">${processingCell(e)}</td>
+                <td class="cv-cell">${cvCell(e)}</td>
+                <td class="stats-cell">${statsCell(e)}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table></div>`;
+
+      wireCellButtons(wrap);
+    }
+
+    // Attach click handlers to the trigger buttons within a container. Process
+    // buttons carry data-exp; CV buttons carry data-cv; image-stats data-stats.
+    function wireCellButtons(root) {
+      root.querySelectorAll("button[data-exp]").forEach((b) =>
+        b.addEventListener("click", () => triggerProcessing(b.dataset.exp)));
+      root.querySelectorAll("button[data-cv]").forEach((b) =>
+        b.addEventListener("click", () => triggerCV(b.dataset.cv)));
+      root.querySelectorAll("button[data-stats]").forEach((b) =>
+        b.addEventListener("click", () => triggerImageStats(b.dataset.stats)));
+    }
+
+    // Update only the processing/CV cells in place (avoids losing scroll / focus).
+    function refreshProcessingCells() {
+      document.querySelectorAll("tr[data-exp]").forEach((tr) => {
+        const exp = experiments.find((e) => e.name === tr.dataset.exp);
+        if (!exp) return;
+        const procCell = tr.querySelector(".proc-cell");
+        if (procCell) procCell.innerHTML = processingCell(exp);
+        const cvC = tr.querySelector(".cv-cell");
+        if (cvC) cvC.innerHTML = cvCell(exp);
+        const statsC = tr.querySelector(".stats-cell");
+        if (statsC) statsC.innerHTML = statsCell(exp);
+        wireCellButtons(tr);
+      });
+    }
+
+    // ── Trigger processing ────────────────────────────────────────────
+    async function triggerProcessing(expName) {
+      try {
+        const resp = await fetch(`${PIPELINE_API}/process`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ experiment_name: expName }),
+        });
+        if (!resp.ok) {
+          // Surface the API's message (e.g. the missing-metadata guard) rather
+          // than a bare status code.
+          let msg = `HTTP ${resp.status}`;
+          try {
+            const body = await resp.json();
+            if (body && body.detail) msg = body.detail;
+          } catch (_) { /* non-JSON body — keep the status code */ }
+          const err = new Error(msg);
+          err.httpError = true;  // the API answered — not a connectivity issue
+          throw err;
+        }
+        const rec = await resp.json();
+        // Optimistically mark running, then poll.
+        runsByExp.set(expName, { ...rec, status: "running", experiment_name: expName });
+        refreshProcessingCells();
+        loadRuns();
+      } catch (e) {
+        const hint = e.httpError ? "" : `\n\nIs the Pipeline API reachable at ${PIPELINE_API}?`;
+        alert(`Could not start processing for ${expName}:\n${e.message}${hint}`);
+      }
+    }
+
+    // ── Trigger CV ────────────────────────────────────────────────────
+    async function triggerCV(expName) {
+      // Catcher ids are resolved server-side (all catchers of the latest
+      // processing version), which can be a long CPU run — confirm first.
+      if (!confirm(
+        `Run CV inference on all catchers of ${expName}?\n\n` +
+        `This runs on CPU and can take a while for large experiments.`
+      )) return;
+      try {
+        const resp = await fetch(`${PIPELINE_API}/cv`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ experiment_name: expName }),
+        });
+        if (!resp.ok) {
+          let msg = `HTTP ${resp.status}`;
+          try {
+            const body = await resp.json();
+            if (body && body.detail) msg = body.detail;
+          } catch (_) { /* non-JSON body */ }
+          const err = new Error(msg);
+          err.httpError = true;
+          throw err;
+        }
+        const rec = await resp.json();
+        cvRunsByExp.set(expName, { ...rec, status: "running", experiment_name: expName });
+        refreshProcessingCells();
+        loadRuns();
+      } catch (e) {
+        const hint = e.httpError ? "" : `\n\nIs the Pipeline API reachable at ${PIPELINE_API}?`;
+        alert(`Could not start CV for ${expName}:\n${e.message}${hint}`);
+      }
+    }
+
+    // ── Trigger image statistics ──────────────────────────────────────
+    async function triggerImageStats(expName) {
+      // Reads each catcher's stack + CV segmentation mask and computes
+      // per-timepoint statistics — potentially a long CPU run — so confirm first.
+      if (!confirm(
+        `Compute image statistics for all segmented catchers of ${expName}?\n\n` +
+        `Reads each catcher's processed stack and CV segmentation mask; this runs ` +
+        `on CPU and can take a while. Run CV first so segmentation masks exist.`
+      )) return;
+      try {
+        const resp = await fetch(`${PIPELINE_API}/image_statistics`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ experiment_name: expName }),
+        });
+        if (!resp.ok) {
+          let msg = `HTTP ${resp.status}`;
+          try {
+            const body = await resp.json();
+            if (body && body.detail) msg = body.detail;
+          } catch (_) { /* non-JSON body */ }
+          const err = new Error(msg);
+          err.httpError = true;
+          throw err;
+        }
+        const rec = await resp.json();
+        statsRunsByExp.set(expName, { ...rec, status: "running", experiment_name: expName });
+        refreshProcessingCells();
+        loadRuns();
+      } catch (e) {
+        const hint = e.httpError ? "" : `\n\nIs the Pipeline API reachable at ${PIPELINE_API}?`;
+        alert(`Could not start image statistics for ${expName}:\n${e.message}${hint}`);
+      }
+    }
+
+    // ── Poll runs ─────────────────────────────────────────────────────
+    async function loadRuns() {
+      const note = document.getElementById("pipeline-note");
+      try {
+        const resp = await fetch(`${PIPELINE_API}/runs`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const runs = await resp.json();
+        note.style.display = "none";
+
+        // latest run per experiment, split by kind (runs are already newest-first)
+        runsByExp = new Map();
+        cvRunsByExp = new Map();
+        statsRunsByExp = new Map();
+        const mapForKind = (kind) =>
+          kind === "cv" ? cvRunsByExp
+          : kind === "image_statistics" ? statsRunsByExp
+          : runsByExp;
+        for (const r of runs) {
+          if (!r.experiment_name) continue;
+          const m = mapForKind(r.kind);
+          if (!m.has(r.experiment_name)) m.set(r.experiment_name, r);
+        }
+        renderJobs(runs);
+        refreshProcessingCells();
+      } catch (e) {
+        note.style.display = "";
+        note.textContent = `Pipeline API not reachable at ${PIPELINE_API} — trigger & monitoring disabled (${e.message}).`;
+      }
+    }
+
+    function renderJobs(runs) {
+      const el = document.getElementById("jobs");
+      const active = runs.filter((r) => r.status === "running");
+      const recent = runs.filter((r) => r.status !== "running").slice(0, 5);
+      const shown = [...active, ...recent];
+      if (!shown.length) { el.innerHTML = `<p class="muted">No jobs yet.</p>`; return; }
+      el.innerHTML = shown.map((r) => `
+        <div class="job" style="border-left-color:${
+          r.status === "running" ? "var(--warning)"
+          : r.status === "succeeded" ? "var(--success)" : "var(--danger)"}">
+          <span class="badge ${
+            r.status === "running" ? "badge-run"
+            : r.status === "succeeded" ? "badge-ok" : "badge-fail"}">${esc(r.status)}</span>
+          <span class="grow">
+            <strong>${esc(r.kind)}</strong> · ${esc(r.experiment_name || "—")}
+            <br><code>${esc(r.run_id)}</code>
+          </span>
+          <a href="${PIPELINE_API}/runs/${enc(r.run_id)}/log" target="_blank">view log ↗</a>
+        </div>`).join("");
+    }
+
+    // ── Wire up ───────────────────────────────────────────────────────
+    document.getElementById("filter").addEventListener("input", (e) => {
+      filterText = e.target.value.trim().toLowerCase();
+      renderTable();
+      refreshProcessingCells();
+    });
+
+    (async function init() {
+      await loadExperiments();
+      await loadRuns();
+      setInterval(loadRuns, 4000);
+    })();
+  </script>
+</body>
+</html>

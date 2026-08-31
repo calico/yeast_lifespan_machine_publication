@@ -1,0 +1,16 @@
+# Dependencies for the LOCAL tkinter acquisition GUI
+# (yeast_lifespan_machine.interfaces.main_acquisition_gui), which shows a live
+# napari image display. Extends the headless acquisition requirements:
+#
+#   pip install -r requirements/tk_acquisition.txt
+#
+# The headless acquisition webapp (apis.acquisition) does NOT need this — it
+# streams frames to the browser instead of napari, so it uses
+# requirements/acquisition.txt.
+
+-r acquisition.txt
+
+# napari live/subprocess image display; pyqt5 provides the Qt backend.
+# Pinned to the version validated against this codebase (the display / Qt-loop
+# code targets napari >= 0.5 APIs; see utils/napari_in_subprocess.py).
+napari[pyqt5]==0.8.0

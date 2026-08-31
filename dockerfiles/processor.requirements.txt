@@ -1,0 +1,21 @@
+# Extra dependencies for the processing pipelines (process + processor_cv),
+# layered on top of the API image's requirements (yeast_lifespan_machine/apis/
+# requirements.txt). torch / torchvision are installed separately from the
+# CPU-only wheel index in processor.Dockerfile.
+
+# process pipeline
+scipy>=1.10
+psutil>=5.9
+
+# processor_cv pipeline
+peakutils~=1.3.5
+tables>=3.9
+albumentations~=1.4.21
+
+# image-statistics pipeline (analysis/processor_pipeline/timelapse_img_statistics.py):
+# dask array compute + parquet writing. distributed is optional for the API's
+# --no_cluster path (threaded scheduler); included so the SLURM/local cluster
+# entry points also work from this image.
+dask>=2024.6
+distributed>=2024.6
+pyarrow

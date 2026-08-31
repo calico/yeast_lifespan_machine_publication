@@ -1,0 +1,12 @@
+django==3.*
+pymysql
+matplotlib
+pandas
+lifelines
+opencv-python-headless
+scikit-image
+piexif
+tqdm
+google-auth
+google-cloud-secret-manager
+google-cloud-storage

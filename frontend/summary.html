@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YLM Experiment Summary</title>
+<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+<style>
+  :root {
+    --green: #4eae49;
+    --green-dark: #3d8a39;
+    --bg: #f8f9fa;
+    --border: #dee2e6;
+    --selected: #cce5ff;
+    --text: #212529;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); font-size: 14px; color: var(--text); background: var(--bg); }
+
+  .header {
+    background: var(--green); color: white;
+    padding: 12px 20px; font-size: 22px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .header-title { flex: 1; text-align: center; }
+  .header-nav { display: flex; gap: 12px; font-size: 14px; font-weight: 400; }
+  .header-nav a { color: rgba(255,255,255,0.8); text-decoration: none; }
+  .header-nav a:hover { color: white; }
+
+  .container { max-width: 1800px; margin: 0 auto; padding: 16px; }
+
+  .section { background: white; border: 1px solid var(--border); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+  .section-title { font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+
+  /* Tables */
+  .table-container { max-height: 500px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  thead { position: sticky; top: 0; z-index: 1; }
+  th {
+    background: #f1f3f5; padding: 6px 8px; text-align: left;
+    border-bottom: 2px solid var(--border); font-weight: 600; white-space: nowrap;
+    cursor: pointer; user-select: none;
+  }
+  th:hover { background: #e2e6ea; }
+  td { padding: 5px 8px; border-bottom: 1px solid #eee; overflow: hidden; text-overflow: ellipsis; }
+  td a { color: var(--green-dark); text-decoration: none; }
+  td a:hover { text-decoration: underline; }
+  tr:hover { background: #f0f7ff; }
+
+  /* Buttons */
+  .btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .btn-group button {
+    border: none; background: white; padding: 6px 14px; cursor: pointer;
+    font-size: 13px; border-right: 1px solid var(--border); transition: background 0.15s;
+  }
+  .btn-group button:last-child { border-right: none; }
+  .btn-group button.active { background: var(--green); color: white; }
+  .btn-group button:hover:not(.active) { background: #e9ecef; }
+
+  .action-btn {
+    padding: 6px 14px; border: none; border-radius: 4px;
+    cursor: pointer; font-size: 13px; font-weight: 500; transition: background 0.15s;
+  }
+  .action-btn.primary { background: var(--green); color: white; }
+  .action-btn.primary:hover { background: var(--green-dark); }
+  .action-btn.secondary { background: #e9ecef; color: var(--text); }
+  .action-btn.secondary:hover { background: #dee2e6; }
+  .action-btn.danger { background: #dc3545; color: white; }
+  .action-btn.danger:hover { background: #c82333; }
+  .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
+  .controls label { font-size: 13px; font-weight: 500; margin-right: 4px; }
+  select.ctrl-select {
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px;
+    font-size: 13px; background: white;
+  }
+
+  /* Slider */
+  .slider-row { display: flex; align-items: center; gap: 8px; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--green); }
+  .slider-row .slider-val { font-size: 13px; min-width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Two-panel layout */
+  .detail-row { display: flex; gap: 16px; margin-bottom: 12px; }
+  .detail-left { flex: 0 0 auto; }
+  .detail-right { flex: 1; min-width: 300px; }
+
+  /* Image plot */
+  #preview-plot { background: #000; width: 768px; height: 768px; }
+
+  /* Grid heatmap */
+  #grid-plot { width: 100%; height: 400px; }
+
+  /* Loading */
+  .loading-overlay {
+    display: none; position: absolute; inset: 0; z-index: 10;
+    background: rgba(255,255,255,0.75);
+    align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+  }
+  .loading-overlay.active { display: flex; }
+  .loading-overlay .spinner {
+    width: 28px; height: 28px; border: 3px solid var(--border);
+    border-top-color: var(--green); border-radius: 50%; animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loadable { position: relative; }
+
+  /* Position label */
+  .position-label {
+    font-size: 18px; font-weight: 600; padding: 8px 0;
+  }
+
+  /* Messages container */
+  .messages-container { max-height: 500px; overflow-y: auto; }
+
+  .grid-hint { font-weight: 400; font-size: 12px; color: #888; }
+  #grid-container { position: relative; cursor: crosshair; }
+  #grid-image { display: block; width: 100%; height: 50vh; image-rendering: pixelated; }
+  .grid-tooltip {
+    display: none; position: absolute; pointer-events: none;
+    background: rgba(0,0,0,0.8); color: white; padding: 4px 8px;
+    border-radius: 4px; font-size: 12px; white-space: nowrap; z-index: 5;
+  }
+  /* Axis labels for the acquisition grid */
+  .grid-layout {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    grid-template-rows: 1fr 24px;
+    gap: 4px;
+  }
+  .grid-y-label {
+    grid-column: 1; grid-row: 1;
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: #555; font-weight: 600;
+  }
+  .grid-x-label {
+    grid-column: 2; grid-row: 2;
+    text-align: center;
+    font-size: 12px; color: #555; font-weight: 600;
+  }
+  .grid-cell { grid-column: 2; grid-row: 1; }
+  /* Metadata table: rows are clickable to jump to that channel */
+  #metadata-table tbody tr { cursor: pointer; }
+
+  @media (max-width: 900px) {
+    .detail-row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title" id="page-title">YLM Experiment Summary</div>
+  <nav class="header-nav">
+    <a href="index.html">Home</a>
+    <a href="experiment.html">Experiments</a>
+    <a href="viewer.html">Viewer</a>
+    <a href="survival.html">Survival</a>
+  </nav>
+</div>
+
+<div class="container">
+
+  <!-- Experiment table (shown when no experiment selected) -->
+  <div id="experiment-list-view">
+    <div class="section">
+      <div class="section-title">Experiments</div>
+      <input type="text" id="experiment-search" class="search-box" placeholder="Search experiments..." style="margin-bottom:4px; font-size:15px; padding:10px 14px">
+      <div id="experiment-search-status" style="font-size:12px; color:#666; margin-bottom:8px; min-height:18px"></div>
+      <div class="table-container">
+        <table id="experiment-table">
+          <thead>
+            <tr>
+              <th style="width:50%">Name</th>
+              <th>Acquired</th>
+              <th>Processed</th>
+              <th>QCed</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Experiment detail view (shown when experiment selected) -->
+  <div id="experiment-detail-view" style="display:none;">
+
+    <!-- Grid image -->
+    <div class="section loadable">
+      <div class="section-title">Acquisition Grid <span class="grid-hint">(click to select position/timepoint)</span></div>
+      <div class="grid-layout">
+        <div class="grid-y-label">Position</div>
+        <div class="grid-cell">
+          <div id="grid-container">
+            <img id="grid-image">
+            <div id="grid-tooltip" class="grid-tooltip"></div>
+          </div>
+        </div>
+        <div class="grid-x-label">Timepoint</div>
+      </div>
+      <div class="loading-overlay" id="grid-loading">
+        <div class="spinner"></div><span>Loading grid...</span>
+      </div>
+    </div>
+
+    <!-- Position label -->
+    <div class="position-label" id="position-label">Position 0 (Channel 1), Timepoint 0</div>
+
+    <!-- Image preview + controls side by side -->
+    <div class="detail-row">
+      <div class="detail-left loadable">
+        <div id="preview-plot"></div>
+        <div class="loading-overlay" id="image-loading">
+          <div class="spinner"></div><span>Loading image...</span>
+        </div>
+      </div>
+      <div class="detail-right">
+        <!-- Per-channel brightness -->
+        <div class="section" id="brightness-controls"></div>
+
+        <!-- Navigation buttons -->
+        <div class="section">
+          <div class="controls">
+            <label>Time:</label>
+            <button class="action-btn secondary" id="btn-t-jump-back">&laquo; 8</button>
+            <button class="action-btn secondary" id="btn-t-back">&lt; Prev</button>
+            <button class="action-btn secondary" id="btn-t-next">Next &gt;</button>
+            <button class="action-btn secondary" id="btn-t-jump-next">8 &raquo;</button>
+          </div>
+          <div class="controls">
+            <label>Position:</label>
+            <button class="action-btn secondary" id="btn-p-channel-back">&laquo;</button>
+            <button class="action-btn secondary" id="btn-p-back">&lt;</button>
+            <button class="action-btn secondary" id="btn-p-next">&gt;</button>
+            <button class="action-btn secondary" id="btn-p-channel-next">&raquo;</button>
+          </div>
+        </div>
+
+        <!-- Channel / z-slice / version controls -->
+        <div class="section">
+          <div class="controls">
+            <label>Channel:</label>
+            <div class="btn-group" id="channel-group"></div>
+          </div>
+          <div class="controls">
+            <label>Z-slice:</label>
+            <div class="btn-group" id="z-group"></div>
+          </div>
+          <div class="controls">
+            <label>Processor Version:</label>
+            <select class="ctrl-select" id="version-select"></select>
+          </div>
+        </div>
+
+        <!-- Resolution toggle -->
+        <div class="section">
+          <div class="controls">
+            <label>Resolution:</label>
+            <div class="btn-group" id="res-toggle">
+              <button data-value="low">Downsampled</button>
+              <button class="active" data-value="high">Full Res</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Toggle overlays -->
+        <div class="section">
+          <div class="controls">
+            <label>Overlays:</label>
+            <div class="btn-group" id="pred-toggle">
+              <button class="active" data-value="off">Predictions OFF</button>
+              <button data-value="on">Predictions ON</button>
+            </div>
+            <div class="btn-group" id="id-toggle">
+              <button class="active" data-value="off">Catcher IDs OFF</button>
+              <button data-value="on">Catcher IDs ON</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stop monitoring -->
+        <div class="section">
+          <button class="action-btn danger" id="btn-stop-monitoring" disabled>Stop Monitoring</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Metadata table -->
+    <div class="section">
+      <div class="section-title">Metadata</div>
+      <div class="table-container" style="max-height:250px">
+        <table id="metadata-table">
+          <thead><tr><th>Ch</th><th>Strain</th><th>Media</th><th>Culture Media</th><th>OD</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="metadata-status" style="font-size:12px; color:#888; margin-top:4px"></div>
+    </div>
+
+    <!-- Messages table below image + controls -->
+    <div class="section">
+      <div class="section-title">Messages</div>
+      <div class="messages-container">
+        <table id="messages-table">
+          <thead>
+            <tr><th>Time</th><th>Message</th><th>Last File Written</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = (() => {
+  const param = new URLSearchParams(location.search).get('api');
+  if (param) { localStorage.setItem('ylm_api', param); return param; }
+  const stored = localStorage.getItem('ylm_api');
+  if (stored) return stored;
+  // Local dev: separate static server (8010) → API (8006).
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    return `${location.protocol}//${location.hostname}:8006`;
+  }
+  // Cloud: FastAPI serves this page; Ingress routes /api/* same-origin.
+  return '';
+})();
+const experimentName = new URLSearchParams(location.search).get('experiment_name');
+
+const state = {
+  p: 0, t: 0, c: 0, z: 0,
+  brightnessPerChannel: [],
+  fullRes: true,
+  version: -1,
+  versions: [],
+  channelNames: [],
+  nPositions: 0,
+  nTimepoints: 0,
+  nZSlices: 0,
+  nMfChannels: 1,
+  positionsPerChannel: 9,
+  showPredictions: false,
+  showCatcherIds: false,
+  predictions: [],
+  catcherIds: [],
+  zProject: false,
+};
+
+const dom = {
+  plotDiv: document.getElementById('preview-plot'),
+  posLabel: document.getElementById('position-label'),
+  brightnessControls: document.getElementById('brightness-controls'),
+  channelGroup: document.getElementById('channel-group'),
+  zGroup: document.getElementById('z-group'),
+  versionSelect: document.getElementById('version-select'),
+  gridImage: document.getElementById('grid-image'),
+  gridContainer: document.getElementById('grid-container'),
+  gridTooltip: document.getElementById('grid-tooltip'),
+  messagesBody: document.querySelector('#messages-table tbody'),
+  experimentBody: document.querySelector('#experiment-table tbody'),
+};
+
+const IMG_SIZE = 2048;  // backend always returns 2048x2048
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s ?? '';
+  return d.innerHTML;
+}
+
+async function apiFetch(path) {
+  const resp = await fetch(`${API_BASE}${path}`);
+  if (!resp.ok) throw new Error(`API error: ${resp.status}`);
+  return resp.json();
+}
+
+function showLoading(id) { document.getElementById(id)?.classList.add('active'); }
+function hideLoading(id) { document.getElementById(id)?.classList.remove('active'); }
+
+// ────────────────────────────────────────────────────
+//  Experiment Table View
+// ────────────────────────────────────────────────────
+let allExperiments = [];
+
+async function loadExperimentTable() {
+  allExperiments = await apiFetch('/api/summary/experiments');
+  renderExperimentTable();
+}
+
+function renderExperimentTable(searchTerm = '') {
+  const filtered = searchTerm
+    ? allExperiments.filter(e => e.name.toLowerCase().includes(searchTerm.toLowerCase()))
+    : allExperiments;
+
+  dom.experimentBody.innerHTML = filtered.map(e => `
+    <tr>
+      <td><a href="?experiment_name=${encodeURIComponent(e.name)}">${escHtml(e.name)}</a></td>
+      <td>${e.acquired ? 'Yes' : ''}</td>
+      <td>${e.processed ? 'Yes' : ''}</td>
+      <td>${e.qc_performed ? 'Yes' : ''}</td>
+    </tr>
+  `).join('');
+
+  // Update search status
+  const statusEl = document.getElementById('experiment-search-status');
+  if (statusEl) {
+    if (searchTerm) {
+      statusEl.textContent = `Showing ${filtered.length} of ${allExperiments.length} experiments`;
+    } else {
+      statusEl.textContent = `${allExperiments.length} experiments`;
+    }
+  }
+}
+
+// Setup search filter
+document.addEventListener('DOMContentLoaded', () => {
+  const searchInput = document.getElementById('experiment-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      renderExperimentTable(e.target.value);
+    });
+  }
+});
+
+// ────────────────────────────────────────────────────
+//  Metadata (read-only, from experiment API)
+// ────────────────────────────────────────────────────
+async function loadMetadata() {
+  const statusEl = document.getElementById('metadata-status');
+  const tbody = document.querySelector('#metadata-table tbody');
+  try {
+    const resp = await fetch(`${API_BASE}/api/summary/${enc(experimentName)}/metadata`);
+    if (!resp.ok) { statusEl.textContent = 'Metadata not available'; return; }
+    const rows = await resp.json();
+    if (!rows.length) { statusEl.textContent = 'No metadata entered'; return; }
+    tbody.innerHTML = rows.map(r => `<tr data-channel="${r.channel}" title="Click to jump to first position of channel ${r.channel}">
+      <td>${r.channel}</td>
+      <td>${escHtml(r.strain ?? '')}</td>
+      <td>${escHtml(r.media ?? '')}</td>
+      <td>${escHtml(r.culture_media ?? '')}</td>
+      <td>${r.culture_od ?? ''}</td>
+    </tr>`).join('');
+    tbody.querySelectorAll('tr').forEach(tr => {
+      tr.addEventListener('click', () => {
+        const ch = parseInt(tr.dataset.channel);
+        if (isNaN(ch)) return;
+        const newP = (ch - 1) * state.positionsPerChannel;
+        state.p = Math.max(0, Math.min(newP, state.nPositions - 1));
+        displayImage();
+      });
+    });
+    statusEl.textContent = '';
+  } catch (e) {
+    statusEl.textContent = 'Could not load metadata';
+    console.warn('Metadata load error:', e);
+  }
+}
+
+// ────────────────────────────────────────────────────
+//  Experiment Detail View
+// ────────────────────────────────────────────────────
+async function initDetail() {
+  document.getElementById('experiment-list-view').style.display = 'none';
+  document.getElementById('experiment-detail-view').style.display = 'block';
+  document.getElementById('page-title').textContent = `Experiment Summary: ${experimentName}`;
+  document.title = `Summary: ${experimentName}`;
+
+  showLoading('grid-loading');
+
+  try {
+    // Load channel info + versions + messages in parallel
+    const [channelInfo, versions, messages] = await Promise.all([
+      apiFetch(`/api/summary/${enc(experimentName)}/channels`),
+      apiFetch(`/api/summary/${enc(experimentName)}/versions`),
+      apiFetch(`/api/summary/${enc(experimentName)}/messages`),
+    ]);
+
+    state.channelNames = channelInfo.channel_names;
+    state.nZSlices = channelInfo.n_z_slices;
+    state.nPositions = channelInfo.n_positions;
+    state.nTimepoints = channelInfo.n_timepoints;
+    state.nMfChannels = channelInfo.n_microfluidic_channels || 1;
+    state.positionsPerChannel = Math.max(
+      1, Math.round(state.nPositions / state.nMfChannels)
+    );
+    state.versions = versions;
+    state.version = versions[versions.length - 1];
+
+    // Build UI controls
+    buildBtnGroup(dom.channelGroup, state.channelNames, 0, idx => {
+      state.c = idx;
+      loadGrid();
+      displayImage();
+    });
+
+    // Build per-channel brightness controls
+    buildBrightnessControls(state.channelNames, 65535);
+
+    const zLabels = [
+      ...Array.from({ length: state.nZSlices }, (_, i) => `z${i}`),
+      'Max',
+    ];
+    buildBtnGroup(dom.zGroup, zLabels, 0, idx => {
+      if (idx === state.nZSlices) {
+        state.zProject = true;
+      } else {
+        state.zProject = false;
+        state.z = idx;
+      }
+      loadGrid();
+      displayImage();
+    });
+
+    // Version dropdown
+    dom.versionSelect.innerHTML = versions.map(v =>
+      `<option value="${v}" ${v === state.version ? 'selected' : ''}>${v}</option>`
+    ).join('');
+    dom.versionSelect.addEventListener('change', () => {
+      state.version = parseInt(dom.versionSelect.value);
+      loadOverlays();
+    });
+
+    // Messages table
+    renderMessages(messages);
+
+    // Metadata (fire-and-forget — non-critical)
+    loadMetadata();
+
+    // Load grid first (fast, small PNG), then image after
+    await loadGrid();
+    displayImage();  // don't await — let it load in background
+  } catch (e) {
+    console.error('Init failed:', e);
+    document.getElementById('page-title').textContent = `Error: ${e.message}`;
+  }
+
+  hideLoading('grid-loading');
+}
+
+function enc(s) { return encodeURIComponent(s); }
+
+// ── Grid image ──
+function gridUrl() {
+  return `${API_BASE}/api/summary/${enc(experimentName)}/grid?c=${state.c}&z=${state.z}`;
+}
+
+function loadGrid() {
+  return new Promise(resolve => {
+    dom.gridImage.onload = resolve;
+    dom.gridImage.onerror = resolve;
+    dom.gridImage.src = gridUrl();
+  });
+}
+
+// Map mouse event on grid image to (position, timepoint)
+function gridCoordsFromEvent(e) {
+  const rect = dom.gridImage.getBoundingClientRect();
+  const xFrac = (e.clientX - rect.left) / rect.width;
+  const yFrac = (e.clientY - rect.top) / rect.height;
+  const t = Math.max(0, Math.min(Math.floor(xFrac * state.nTimepoints), state.nTimepoints - 1));
+  const p = Math.max(0, Math.min(Math.floor(yFrac * state.nPositions), state.nPositions - 1));
+  return { t, p };
+}
+
+// Click on grid image → select position/timepoint
+dom.gridImage.addEventListener('click', e => {
+  if (!state.nPositions || !state.nTimepoints) return;
+  const { t, p } = gridCoordsFromEvent(e);
+  state.t = t;
+  state.p = p;
+  displayImage();
+});
+
+// Hover tooltip
+dom.gridContainer.addEventListener('mousemove', e => {
+  if (!state.nPositions || !state.nTimepoints) return;
+  const { t, p } = gridCoordsFromEvent(e);
+  const channel = Math.floor(p / state.positionsPerChannel) + 1;
+  dom.gridTooltip.textContent = `Position ${p}, T=${t}, Channel ${channel}`;
+  dom.gridTooltip.style.display = 'block';
+  // Position tooltip near cursor but within container
+  const rect = dom.gridContainer.getBoundingClientRect();
+  dom.gridTooltip.style.left = (e.clientX - rect.left + 12) + 'px';
+  dom.gridTooltip.style.top = (e.clientY - rect.top - 28) + 'px';
+});
+
+dom.gridContainer.addEventListener('mouseleave', () => {
+  dom.gridTooltip.style.display = 'none';
+});
+
+// ── Image preview ──
+function imageUrl() {
+  const res = `&full_res=${state.fullRes}`;
+  const br = state.brightnessPerChannel[state.c] ?? 65535;
+  const zp = state.zProject ? '&z_project=true' : '';
+  return `${API_BASE}/api/summary/${enc(experimentName)}/frame?p=${state.p}&t=${state.t}&z=${state.z}&c=${state.c}&brightness=${br}${res}${zp}`;
+}
+
+async function displayImage() {
+  updatePositionLabel();
+  showLoading('image-loading');
+  try {
+    const resp = await fetch(imageUrl());
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const blob = await resp.blob();
+    const dataUri = await new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+    renderPlotlyImage(dataUri);
+  } catch (e) {
+    console.error('Failed to load image:', e);
+    Plotly.react(dom.plotDiv, [], {
+      xaxis: { visible: false }, yaxis: { visible: false },
+      annotations: [{
+        text: 'Failed to load image<br>The image data may not be available.',
+        xref: 'paper', yref: 'paper', x: 0.5, y: 0.5,
+        showarrow: false, font: { size: 16, color: '#721c24' },
+      }],
+      paper_bgcolor: '#f8d7da', plot_bgcolor: '#f8d7da',
+      width: 768, height: 768, margin: { t: 0, b: 0, l: 0, r: 0 },
+    }, { staticPlot: true });
+  }
+  hideLoading('image-loading');
+  loadOverlays();
+}
+
+function renderPlotlyImage(src) {
+  // Add invisible scatter trace to enable click events
+  const trace = {
+    x: [0, IMG_SIZE],
+    y: [0, IMG_SIZE],
+    mode: 'markers',
+    marker: { size: 1, opacity: 0 },
+    hoverinfo: 'skip',
+    showlegend: false,
+  };
+
+  const layout = {
+    images: [{
+      source: src,
+      xref: 'x', yref: 'y',
+      x: 0, y: 0,
+      sizex: IMG_SIZE, sizey: IMG_SIZE,
+      xanchor: 'left', yanchor: 'top',
+      layer: 'below',
+    }],
+    xaxis: {
+      range: [0, IMG_SIZE], autorange: false,
+      showgrid: false, zeroline: false, showticklabels: false,
+    },
+    yaxis: {
+      range: [IMG_SIZE, 0], autorange: false,
+      showgrid: false, zeroline: false, showticklabels: false,
+      scaleanchor: 'x',
+    },
+    width: 768, height: 768,
+    margin: { t: 0, b: 0, l: 0, r: 0 },
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    annotations: buildOverlayAnnotations(),
+    dragmode: false,
+    hovermode: 'closest',
+  };
+
+  Plotly.react(dom.plotDiv, [trace], layout, {
+    scrollZoom: true,
+    modeBarButtonsToRemove: ['toImage', 'lasso2d', 'select2d', 'pan2d', 'zoom2d', 'zoomIn2d', 'zoomOut2d', 'autoScale2d'],
+    modeBarButtonsToAdd: [
+      { name: 'Download PNG', icon: Plotly.Icons.camera,
+        click: gd => Plotly.downloadImage(gd, { format: 'png', width: IMG_SIZE, height: IMG_SIZE, filename: `frame_p${state.p}_t${state.t}` }) },
+    ],
+    displaylogo: false,
+  });
+
+  // Make cursor indicate clickable
+  dom.plotDiv.style.cursor = 'pointer';
+
+  // Add annotation click handler to navigate to catcher viewer
+  dom.plotDiv.removeAllListeners('plotly_clickannotation');
+  dom.plotDiv.on('plotly_clickannotation', data => {
+    if (!data.annotation) return;
+
+    const clickX = data.annotation.x;
+    const clickY = data.annotation.y;
+
+    // Find the catcher at this position
+    const catcher = state.catcherIds.find(c =>
+      Math.abs(c.x - clickX) < 1 && Math.abs(c.y - clickY) < 1
+    );
+
+    if (catcher) {
+      window.location.href = `viewer.html?catcher_id=${catcher.id}`;
+    }
+  });
+}
+
+function buildOverlayAnnotations() {
+  const annotations = [];
+  if (state.showPredictions) {
+    for (const pred of state.predictions) {
+      annotations.push({
+        x: pred.x, y: pred.y, xref: 'x', yref: 'y',
+        text: String(pred.age), showarrow: false,
+        font: { size: 11, color: pred.color, family: 'monospace' },
+        textangle: -17,
+      });
+    }
+  }
+  if (state.showCatcherIds) {
+    for (const catcher of state.catcherIds) {
+      annotations.push({
+        x: catcher.x, y: catcher.y, xref: 'x', yref: 'y',
+        text: String(catcher.id), showarrow: false,
+        font: { size: 11, color: '#b05151', family: 'monospace' },
+        textangle: -17,
+        captureevents: true,
+        clicktoshow: false,
+      });
+    }
+  }
+  // Also add invisible clickable annotations across the image if IDs aren't shown
+  if (!state.showCatcherIds && state.catcherIds.length > 0) {
+    for (const catcher of state.catcherIds) {
+      annotations.push({
+        x: catcher.x, y: catcher.y, xref: 'x', yref: 'y',
+        text: '●', showarrow: false,
+        font: { size: 16, color: 'rgba(176,81,81,0)' }, // Transparent
+        captureevents: true,
+        clicktoshow: false,
+      });
+    }
+  }
+  return annotations;
+}
+
+
+async function loadOverlays() {
+  try {
+    const [predictions, catchers] = await Promise.all([
+      apiFetch(`/api/summary/${enc(experimentName)}/predictions?p=${state.p}&t=${state.t}&z=${state.z}&version=${state.version}`),
+      apiFetch(`/api/summary/${enc(experimentName)}/catchers?p=${state.p}&t=${state.t}&version=${state.version}`),
+    ]);
+    state.predictions = predictions;
+    state.catcherIds = catchers;
+    Plotly.relayout(dom.plotDiv, { annotations: buildOverlayAnnotations() });
+  } catch (e) {
+    console.error('Failed to load overlays:', e);
+  }
+}
+
+function updatePositionLabel() {
+  dom.posLabel.textContent =
+    `Position ${state.p} (Channel ${Math.floor(state.p / state.positionsPerChannel) + 1}), Timepoint ${state.t}`;
+}
+
+// ── Messages ──
+function renderMessages(messages) {
+  dom.messagesBody.innerHTML = messages.map(m => `
+    <tr>
+      <td>${escHtml(m.timestamp)}</td>
+      <td title="${escHtml(m.message)}">${escHtml(m.message)}</td>
+      <td title="${escHtml(m.last_file_written)}">${escHtml(m.last_file_written)}</td>
+    </tr>
+  `).join('');
+}
+
+// ── Navigation ──
+function navT(n) {
+  state.t = Math.max(0, Math.min(state.t + n, state.nTimepoints - 1));
+  displayImage();
+}
+function navP(n) {
+  state.p = Math.max(0, Math.min(state.p + n, state.nPositions - 1));
+  displayImage();
+}
+
+document.getElementById('btn-t-jump-back').addEventListener('click', () => navT(-8));
+document.getElementById('btn-t-back').addEventListener('click', () => navT(-1));
+document.getElementById('btn-t-next').addEventListener('click', () => navT(1));
+document.getElementById('btn-t-jump-next').addEventListener('click', () => navT(8));
+document.getElementById('btn-p-channel-back').addEventListener('click', () => navP(-state.positionsPerChannel));
+document.getElementById('btn-p-back').addEventListener('click', () => navP(-1));
+document.getElementById('btn-p-next').addEventListener('click', () => navP(1));
+document.getElementById('btn-p-channel-next').addEventListener('click', () => navP(state.positionsPerChannel));
+
+// ── Per-channel brightness builder ──
+let brightnessTimeout = null;
+function buildBrightnessControls(channelNames, maxBrightness) {
+  const container = dom.brightnessControls;
+  container.innerHTML = '';
+  // Default fluorescence channels (idx > 0) on 16-bit images to 1000 for
+  // sensible initial contrast; first channel and 8-bit images keep full range.
+  const is16bit = maxBrightness > 255;
+  state.brightnessPerChannel = channelNames.map(
+    (_, idx) => (is16bit && idx > 0) ? 1000 : maxBrightness
+  );
+
+  channelNames.forEach((name, idx) => {
+    const initial = state.brightnessPerChannel[idx];
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    row.style.marginBottom = '4px';
+
+    const label = document.createElement('label');
+    label.textContent = name;
+    label.style.minWidth = '50px';
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '1';
+    slider.max = String(maxBrightness);
+    slider.value = String(initial);
+
+    const valInput = document.createElement('input');
+    valInput.type = 'number';
+    valInput.className = 'slider-val';
+    valInput.min = '1';
+    valInput.max = String(maxBrightness);
+    valInput.step = '1';
+    valInput.value = String(initial);
+    valInput.style.cssText = 'width:64px; padding:1px 3px; font-size:12px; text-align:right; font-variant-numeric:tabular-nums;';
+
+    const autoLabel = document.createElement('label');
+    autoLabel.style.cssText = 'min-width:auto; margin-left:6px; font-size:12px; cursor:pointer; user-select:none';
+    const autoChk = document.createElement('input');
+    autoChk.type = 'checkbox';
+    autoChk.style.cssText = 'margin-right:3px; accent-color:var(--green); vertical-align:middle';
+    autoLabel.appendChild(autoChk);
+    autoLabel.appendChild(document.createTextNode('Auto'));
+
+    const applyValue = (raw, source) => {
+      let v = parseInt(raw);
+      if (isNaN(v)) return;
+      v = Math.max(1, Math.min(maxBrightness, v));
+      state.brightnessPerChannel[idx] = v;
+      if (source !== 'slider') slider.value = String(v);
+      if (source !== 'input') valInput.value = String(v);
+      autoChk.checked = false;
+      clearTimeout(brightnessTimeout);
+      if (state.c === idx) brightnessTimeout = setTimeout(() => displayImage(), 150);
+    };
+
+    slider.addEventListener('input', () => applyValue(slider.value, 'slider'));
+    valInput.addEventListener('change', () => applyValue(valInput.value, 'input'));
+
+    autoChk.addEventListener('change', () => {
+      if (autoChk.checked) {
+        state.brightnessPerChannel[idx] = 0;
+        slider.disabled = true;
+        valInput.disabled = true;
+      } else {
+        state.brightnessPerChannel[idx] = parseInt(slider.value);
+        slider.disabled = false;
+        valInput.disabled = false;
+      }
+      if (state.c === idx) displayImage();
+    });
+
+    row.appendChild(label);
+    row.appendChild(slider);
+    row.appendChild(valInput);
+    row.appendChild(autoLabel);
+    container.appendChild(row);
+  });
+}
+
+// ── Overlay toggles ──
+function initToggle(groupId, onChange) {
+  const btns = document.querySelectorAll(`#${groupId} button`);
+  btns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      onChange(btn.dataset.value === 'on');
+    });
+  });
+}
+
+initToggle('pred-toggle', on => {
+  state.showPredictions = on;
+  Plotly.relayout(dom.plotDiv, { annotations: buildOverlayAnnotations() });
+});
+initToggle('id-toggle', on => {
+  state.showCatcherIds = on;
+  Plotly.relayout(dom.plotDiv, { annotations: buildOverlayAnnotations() });
+});
+initToggle('res-toggle', _on => {
+  const active = document.querySelector('#res-toggle button.active');
+  state.fullRes = active && active.dataset.value === 'high';
+  displayImage();
+});
+
+// ── Stop monitoring ──
+document.getElementById('btn-stop-monitoring').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-stop-monitoring');
+  try {
+    await fetch(`${API_BASE}/api/summary/${enc(experimentName)}/stop`, { method: 'POST' });
+    btn.disabled = true;
+    btn.textContent = 'Monitoring Stopped';
+  } catch (e) {
+    console.error('Failed to stop monitoring:', e);
+  }
+});
+
+// ── Helpers ──
+function buildBtnGroup(container, labels, activeIdx, onChange) {
+  container.innerHTML = '';
+  labels.forEach((label, i) => {
+    const btn = document.createElement('button');
+    btn.textContent = label;
+    if (i === activeIdx) btn.classList.add('active');
+    btn.addEventListener('click', () => {
+      container.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      onChange(i);
+    });
+    container.appendChild(btn);
+  });
+}
+
+// ── Init ──
+if (experimentName) {
+  initDetail();
+} else {
+  loadExperimentTable();
+}
+</script>
+</body>
+</html>
