@@ -24,7 +24,7 @@ stack. It brings up:
 
 ### Prerequisites
 
-* [Docker](https://docs.docker.com/get-docker/) with the Compose plugin
+* [Docker](https://docs.docker.com/get-docker/) (a modern version with the Compose plugin)
 * The database dump `db.sql.gz` in the repository root (the trimmed version of our experiment
   database)
 
