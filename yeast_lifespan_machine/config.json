@@ -13,6 +13,7 @@
   "TMP_IMAGES_DIR": "./data/tmp/raw",
   "MONITOR_PYTHON_BIN": "python",
   "PROCESSOR_PIPELINE_RESULTS_DIR": "./data/processed_data",
+  "FLUORESCENT_DATA_DIR": "./data/fluorescent_data",
   "METADATA_REPORTS_DIR": "./data/processed_data/metadata_reports",
   "LIFESPAN_RECORDS_DIR": "./data/processed_data/lifespan_records",
   "PROCESSOR_CHAT_WEBHOOK": "",
