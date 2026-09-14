@@ -36,7 +36,7 @@ DC="$DC -f $COMPOSE_FILE"
 echo "==> Ensuring data/ directories exist..."
 mkdir -p data/raw_tifs data/processed_tifs data/processed_jpgs data/cv_results data/runs \
          data/processed_data/metadata_reports data/processed_data/lifespan_records \
-         data/acq_demo data/cv_weights data/image_statistics
+         data/acq_demo data/cv_weights data/image_statistics data/fluorescent_data
 
 # ── CV model weights (fetched into the mounted data/ volume) ────────
 # Large data artifacts (CV model weights, and the database dump) are not shipped

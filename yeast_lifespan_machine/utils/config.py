@@ -79,6 +79,25 @@ def image_statistics_dir():
     return osp.join(DATA_DIR, "image_statistics")
 
 
+def fluorescent_data_dir():
+    """Directory holding per-experiment processed fluorescent-measurement parquet files.
+
+    Honors ``YLM_FLUORESCENT_DATA_DIR``, then the ``FLUORESCENT_DATA_DIR``
+    config.json value, else ``data/fluorescent_data``. This is the default
+    location the fluorescent-dataset loader / heatmap tools read from; files live
+    under ``<dir>/<experiment_name>/<experiment_name>.parquet``. Defaults under
+    data/ so the file lands in the host-mounted ``./data:/usr/src/data`` volume,
+    like the other pipeline outputs.
+    """
+    env = os.environ.get("YLM_FLUORESCENT_DATA_DIR")
+    if env:
+        return env
+    cfg = CONFIG.get("FLUORESCENT_DATA_DIR")
+    if cfg:
+        return cfg if osp.isabs(cfg) else osp.join(REPO_ROOT, cfg.lstrip("./"))
+    return osp.join(DATA_DIR, "fluorescent_data")
+
+
 def cv_weights_dir():
     """Directory holding the CV model weights (env override or data/cv_weights).
 

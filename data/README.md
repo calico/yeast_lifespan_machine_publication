@@ -17,6 +17,7 @@ used by `config.json` and the pipeline entry points / launcher scripts.
 | `cv_results/` | CV pipeline outputs: predictions, `result.csv`, `death_mode/`, `segmentations/`, under `{experiment}/`. | Written by the CV step (`--out_dir`/`--mod_dir`/`--seg_dir`/`--resfile`). |
 | `runs/` | One subdir per pipeline-API run: `meta.json`, `run.log`, `exit_code`. | Written/read by the Pipeline API run registry (`apis/services/run_registry.py`). |
 | `processed_data/` | Results root (`PROCESSOR_PIPELINE_RESULTS_DIR`): experiment-monitor logs (`{experiment}/monitor.log`), the default CV `result.csv` location, fluorescence parquet, and the `metadata_reports/` + `lifespan_records/` report dirs. | Experiment monitor, CV register step (fallback path), fluorescence loader, and the `utils/{metadata,lifespan}_records` CLIs. |
+| `fluorescent_data/` | Per-experiment processed fluorescent-measurement parquet files (`FLUORESCENT_DATA_DIR`), laid out as `{experiment}/{experiment}.parquet`. This is the **default** location the fluorescent-dataset loader and heatmap tools read from; the legacy `processed_data/` path is checked as a fallback. | Written/consumed by the fluorescence loader (`analysis/analysis_utils/load_fluorescent_dataset.py`) and the `plot_heatmaps` module. |
 
 ## Notes
 - You normally don't create these by hand — `run_publication.sh` runs

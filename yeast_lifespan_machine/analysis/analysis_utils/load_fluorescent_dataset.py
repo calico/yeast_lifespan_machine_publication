@@ -16,7 +16,7 @@ from yeast_lifespan_machine.analysis.analysis_utils.calculations import (
     annotate_sep_event,
 )
 from yeast_lifespan_machine.utils import metadata_entry
-from yeast_lifespan_machine.utils.config import get_config
+from yeast_lifespan_machine.utils.config import get_config, fluorescent_data_dir
 from yeast_lifespan_machine.analysis.analysis_utils.parquet_stored_data import (
     read_parquet_experiment,
     explode_measurements_to_tabular,
@@ -610,12 +610,19 @@ def load_dask_processed_fluorescent_dataset(
     config = get_config()
     if data_path is None:
         root_dir = config.get("PROCESSOR_PIPELINE_RESULTS_DIR")
+        parquet_name = experiment_parquet_filename(experiment_name, version=version)
         # 1. Prefer a local parquet file (version-aware; None -> <exp>.parquet).
-        local_parquet = os.path.join(
-            root_dir, experiment_name,
-            experiment_parquet_filename(experiment_name, version=version),
+        #    Look in the dedicated fluorescent_data dir first (the default
+        #    location), then fall back to the legacy processed_data dir. Files
+        #    live under <dir>/<experiment_name>/<experiment_name>.parquet.
+        local_candidates = [
+            os.path.join(fluorescent_data_dir(), experiment_name, parquet_name),
+            os.path.join(root_dir, experiment_name, parquet_name),
+        ]
+        local_parquet = next(
+            (p for p in local_candidates if os.path.exists(p)), None
         )
-        if os.path.exists(local_parquet):
+        if local_parquet is not None:
             data_path = local_parquet
         else:
             # 2. Not local -- look in the GCS measurements bucket and, if found,
@@ -640,7 +647,7 @@ def load_dask_processed_fluorescent_dataset(
                 # it would be the wrong data -- fail loudly instead.
                 raise FileNotFoundError(
                     f"No parquet found for {experiment_name} version "
-                    f"'{version}' locally ({local_parquet}) or in "
+                    f"'{version}' locally ({', '.join(local_candidates)}) or in "
                     f"gs://{measurements_bucket()}."
                 )
             else:
