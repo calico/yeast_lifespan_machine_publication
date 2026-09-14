@@ -4,12 +4,12 @@
   "url_template": "https://zenodo.org/records/{record}/files/{filename}?download=1",
   "default_dest_dir": "data/cv_weights",
   "artifacts": [
-    {"filename": "cnt.pth", "bytes": 35044935,  "sha256": "6baa703e80821460cfc7a597420cc262567e5a3a6f5844881082ec58ba58b371"},
-    {"filename": "dw0.pth", "bytes": 162026637, "sha256": "60c5c9d5373c759179158f90eb34d76d3200a1b056f9ae09ea23abc5a06a22da"},
-    {"filename": "dw1.pth", "bytes": 35967477,  "sha256": "2a14cd6861aebad885960594161243e22716c95857f906a099d1e5993cf64f87"},
-    {"filename": "mod.pth", "bytes": 103735843, "sha256": "a61143135ccf99e7c65bf080a63f333a8889548133b22128cb207cd07f948e01"},
-    {"filename": "seg.pth", "bytes": 29131174,  "sha256": "1779bf863abbcc195653811ff84b93837c14294a915a312f264c1d5f2433910a"},
-    {"filename": "db.sql.gz", "dest_dir": ".", "bytes": 16299906, "sha256": "334da8c25f0c1433f053bb459832a2c8f7855b1f8ca2d0c20cd41e3536ba480a", "_note": "SHA-256 (and bytes) should match the db.sql.gz uploaded to the Zenodo record."},
-    {"filename": "20240517_BYDHY_MMP.parquet", "dest_dir": "data/fluorescent_data/20240517_BYDHY_MMP", "bytes": 7701397, "sha256": "6ab83d94c8d34f4db699e49c4b8f7512da06bd10f3d4399d191f9f1813495723", "_note": "Processed fluorescent-measurement parquet for experiment 20240517_BYDHY_MMP. Default fluorescent-data source read by the fluorescence loader / plot_heatmaps (FLUORESCENT_DATA_DIR). Verify this sha256 (and bytes) still match the file uploaded to the Zenodo record before that record is made public."}
+    {"filename": "cnt.pth", "bytes": 35044935,  "sha256": "6baa703e80821460cfc7a597420cc262567e5a3a6f5844881082ec58ba58b371", "md5": "d48f072550f964a2bef102a6eaddd2da"},
+    {"filename": "dw0.pth", "bytes": 162026637, "sha256": "60c5c9d5373c759179158f90eb34d76d3200a1b056f9ae09ea23abc5a06a22da", "md5": "ecec1b4b5cd1b1dee9b925d8c681d89b"},
+    {"filename": "dw1.pth", "bytes": 35967477,  "sha256": "2a14cd6861aebad885960594161243e22716c95857f906a099d1e5993cf64f87", "md5": "df71a0d1535767c042037551517c8c2d"},
+    {"filename": "mod.pth", "bytes": 103735843, "sha256": "a61143135ccf99e7c65bf080a63f333a8889548133b22128cb207cd07f948e01", "md5": "7e44b75ffad1ab930e6a05b914d08f2c"},
+    {"filename": "seg.pth", "bytes": 29131174,  "sha256": "1779bf863abbcc195653811ff84b93837c14294a915a312f264c1d5f2433910a", "md5": "56f2b79ec5052f94b0144de900da47e6"},
+    {"filename": "db.sql.gz", "dest_dir": ".", "bytes": 16299906, "sha256": "334da8c25f0c1433f053bb459832a2c8f7855b1f8ca2d0c20cd41e3536ba480a", "md5": "74409ea7d6aaaa21146c4ef23d385cca", "_note": "SHA-256 (and bytes) should match the db.sql.gz uploaded to the Zenodo record."},
+    {"filename": "20240517_BYDHY_MMP.parquet", "dest_dir": "data/fluorescent_data/20240517_BYDHY_MMP", "bytes": 7701397, "sha256": "6ab83d94c8d34f4db699e49c4b8f7512da06bd10f3d4399d191f9f1813495723", "md5": "9a5ad2ef0ad478926267a810d71150d5", "_note": "Processed fluorescent-measurement parquet for experiment 20240517_BYDHY_MMP. Default fluorescent-data source read by the fluorescence loader / plot_heatmaps (FLUORESCENT_DATA_DIR). Verify this sha256 (and bytes) still match the file uploaded to the Zenodo record before that record is made public."}
   ]
 }
